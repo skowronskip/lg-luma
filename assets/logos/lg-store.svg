@@ -1,0 +1,8 @@
+<!-- Original Luma artwork, MIT: three rounded white sticks crossing as an asterisk for LG's app store card -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g stroke="#fff" stroke-width="10" stroke-linecap="round" fill="none">
+    <line x1="50" y1="16" x2="50" y2="84"/>
+    <line x1="20.6" y1="33" x2="79.4" y2="67"/>
+    <line x1="20.6" y1="67" x2="79.4" y2="33"/>
+  </g>
+</svg>

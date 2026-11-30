@@ -169,6 +169,7 @@ const surfaces = {
   'tvp-vod': ['#2d55c2', '#143071'],
   'tvp-sport': ['#2c273d', '#14111d'],
   'canal-plus': ['#141414', '#000000'],
+  'lg-store': ['#1bc4fb', '#1e6ef4'],
   input: ['#34404c', '#182029'],
   xbox: ['#107c10', '#0a440a'],
   playstation: ['#0060c8', '#00296b'],
