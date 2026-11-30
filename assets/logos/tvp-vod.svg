@@ -1,0 +1,13 @@
+<!-- Source: redrawn as geometric vector paths from https://commons.wikimedia.org/wiki/File:Logo_TVP_VOD.png (CC BY-SA 4.0); white details are cut-outs -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="132 92 446 317">
+  <defs>
+    <linearGradient id="tvp-vod" gradientUnits="userSpaceOnUse" x1="132" y1="92" x2="578" y2="409">
+      <stop offset="0" stop-color="#3b4fc8"/>
+      <stop offset="1" stop-color="#4dd0f0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tvp-vod)" fill-rule="evenodd" d="M213 92H492V228H213Z M250 114H456V205H250Z M254 118H452V201H254Z M317 118H321V201H317Z M384 118H388.5V201H384Z M264 132H307V143H291V188H280V143H264Z M327 131H338.5L352.5 163L366.5 131H377L352.5 188Z M403 132H420A18.5 18.5 0 0 1 420 169H413.5V188H403Z M413.5 143H420A8 8 0 0 1 420 159H413.5Z"/>
+  <path fill="url(#tvp-vod)" d="M132 264H183.5L206.5 317L229.5 264H276L206.5 404Z"/>
+  <path fill="url(#tvp-vod)" fill-rule="evenodd" d="M267 334A75 75 0 1 0 417 334A75 75 0 1 0 267 334Z M321 297L378 333.5L321 370Z"/>
+  <path fill="url(#tvp-vod)" fill-rule="evenodd" d="M436 264H505A72.5 72.5 0 0 1 505 409H436Z M478 306H500A28.5 28.5 0 0 1 500 363H478Z"/>
+</svg>

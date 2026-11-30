@@ -164,6 +164,11 @@ const surfaces = {
   filmin: ['#10372f', '#091c18'],
   'nrk-tv': ['#073b84', '#04214b'],
   'tv2-play': ['#1d1530', '#0b0812'],
+  player: ['#0d2a36', '#06141b'],
+  'polsat-box-go': ['#00283c', '#00182a'],
+  'tvp-vod': ['#2d55c2', '#143071'],
+  'tvp-sport': ['#2c273d', '#14111d'],
+  'canal-plus': ['#141414', '#000000'],
 };
 for (const [brand, [top, bottom]] of Object.entries(surfaces)) {
   const fill =
