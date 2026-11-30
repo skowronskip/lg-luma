@@ -119,13 +119,17 @@ the notice bundled in `assets/licenses/simple-icons.txt`. Trademark and other un
 rights remain with the respective owners. The source artwork's attribution and terms also apply
 to compiled `.lvec` derivatives.
 
-### Live TV and browser cards
+### Live TV, browser and app store cards
 
 `live-tv.svg` and `browser.svg` are original Luma artwork, MIT. Both share a blue/cyan material
 with a light rim and white details. Live TV uses a centered rounded display without a stand,
 with a play symbol and live indicator. Browser uses a globe with a navigation pointer. The gradients and highlights are vector
 geometry, with no embedded images, runtime fonts, filters or raster effects. Each utility card
 uses its native app's exact ID.
+
+`lg-store.svg` is original Luma artwork, MIT: three rounded white sticks crossing as an asterisk
+on a bright blue card for LG's app store. It evokes a typical app-store look without using
+Apple's App Store mark or LG's store artwork.
 
 On TV, installed-app PNG/JPEG/WebP artwork is read from that TV's installed applications at runtime.
 Desktop previews use curated vector logos or generic/category fallbacks, with no dumped TV artwork
