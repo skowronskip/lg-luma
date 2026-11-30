@@ -1,8 +1,8 @@
 use crate::i18n::Language;
 use crate::model::{
     App, BACKGROUNDS, CUSTOM_TILE_PREFIX, CustomTile, HOME_GRID_CELLS, HOME_GRID_COLUMNS,
-    HomeWidget, INPUT_NAME_LIMIT, InputMode, Inventory, Preferences, WidgetPosition,
-    clean_input_name,
+    HomeWidget, INPUT_CARD_CATEGORY, INPUT_NAME_LIMIT, InputMode, Inventory, Preferences,
+    WidgetPosition, clean_input_name,
 };
 use crate::text_rendering::TextRendering;
 use crate::weather::{self, Unit};
@@ -117,6 +117,7 @@ pub enum Target {
     InputMode(String),
     InputRename,
     InputIcon,
+    InputCard,
     InputNameReset,
     Choice(usize),
     CloseDialog,
@@ -692,7 +693,8 @@ impl State {
         self.app_list(true)
     }
 
-    /// Count successful app launches only, never inputs, system actions or preview cards.
+    /// Count successful app and input-card launches, never input pills, system actions or
+    /// preview cards.
     pub fn record_app_launch(&mut self, id: &str) -> Vec<Effect> {
         if !self.inventory.apps.iter().any(|app| app.id == id)
             || crate::scroll_preview::is_placeholder(id)
@@ -963,6 +965,7 @@ impl State {
         } else {
             self.inventory.inputs = next.inputs;
         }
+        self.sync_input_cards();
         self.loading = false;
         self.error = None;
         self.inventory_failures = 0;
@@ -976,6 +979,7 @@ impl State {
             return;
         }
         self.inventory.inputs = inputs;
+        self.sync_input_cards();
         self.dirty = true;
         self.reconcile_focus();
         let missing = |id: &str| !self.inventory.inputs.iter().any(|input| input.id == id);
@@ -1003,11 +1007,9 @@ impl State {
     /// Custom tiles come from preferences, not the TV, so they don't count as loaded apps.
     pub fn inventory_failed(&mut self, error: String) -> Option<Duration> {
         self.dirty = true;
-        let no_tv_apps = self
-            .inventory
-            .apps
-            .iter()
-            .all(|app| app.id.starts_with(CUSTOM_TILE_PREFIX));
+        let no_tv_apps = self.inventory.apps.iter().all(|app| {
+            app.id.starts_with(CUSTOM_TILE_PREFIX) || app.category == INPUT_CARD_CATEGORY
+        });
         if no_tv_apps && self.inventory_failures < INVENTORY_RETRIES {
             self.inventory_failures += 1;
             return Some(INVENTORY_RETRY_DELAY);
@@ -1027,6 +1029,42 @@ impl State {
             .retain(|app| !app.id.starts_with(CUSTOM_TILE_PREFIX));
         self.inventory.apps.extend(self.preferences.custom_apps());
         self.dirty = true;
+    }
+
+    /// HDMI inputs chosen as cards join the app list on every inventory, input,
+    /// name or icon change, so favorites, hiding, ordering and launching treat
+    /// them like apps. Launching an input's ID switches the TV to that input.
+    pub fn sync_input_cards(&mut self) {
+        self.inventory
+            .apps
+            .retain(|app| app.category != INPUT_CARD_CATEGORY);
+        let cards: Vec<App> = self
+            .inventory
+            .inputs
+            .iter()
+            .filter(|input| !input.is_usb_storage() && self.preferences.input_card(&input.id))
+            .map(|input| self.preferences.input_card_app(input))
+            .collect();
+        self.inventory.apps.extend(cards);
+        self.dirty = true;
+    }
+
+    /// A new card appears in the app drawer like any app and can be pinned from
+    /// there; a removed one leaves favorites and hidden apps, and its header pill returns.
+    fn toggle_input_card(&mut self, id: &str) -> Vec<Effect> {
+        let shown = !self.preferences.input_card(id);
+        if !self.preferences.set_input_card(id, shown) {
+            return vec![];
+        }
+        if !shown {
+            if let Some(favorites) = &mut self.preferences.favorites {
+                favorites.retain(|favorite| favorite != id);
+            }
+            self.preferences.hidden.retain(|hidden| hidden != id);
+        }
+        self.sync_input_cards();
+        self.reconcile_focus();
+        vec![Effect::Save]
     }
 
     pub fn reconcile_focus(&mut self) {
@@ -1863,13 +1901,19 @@ impl State {
             }
             if matches!(
                 self.focus,
-                Target::InputRename | Target::InputNameReset | Target::InputIcon
+                Target::InputRename
+                    | Target::InputNameReset
+                    | Target::InputIcon
+                    | Target::InputCard
             ) {
                 let mut rows = vec![Target::InputRename];
                 if controls.iter().any(|c| c.target == Target::InputNameReset) {
                     rows.push(Target::InputNameReset);
                 }
                 rows.push(Target::InputIcon);
+                if controls.iter().any(|c| c.target == Target::InputCard) {
+                    rows.push(Target::InputCard);
+                }
                 let index = rows
                     .iter()
                     .position(|target| *target == self.focus)
@@ -2537,6 +2581,7 @@ impl State {
             return vec![];
         };
         if self.preferences.set_input_name(&id, &name) {
+            self.sync_input_cards();
             vec![Effect::Save]
         } else {
             vec![]
@@ -3111,7 +3156,13 @@ impl State {
                     && self.preferences.input_names.remove(id).is_some()
                 {
                     self.focus = Target::InputRename;
+                    self.sync_input_cards();
                     return vec![Effect::Save];
+                }
+            }
+            Target::InputCard => {
+                if let Some(Subpage::Input(id)) = self.subpage.clone() {
+                    return self.toggle_input_card(&id);
                 }
             }
             Target::WeatherSearch => {
@@ -3373,6 +3424,9 @@ impl State {
                             return vec![];
                         };
                         let changed = self.preferences.set_input_icon(&id, icon);
+                        if changed {
+                            self.sync_input_cards();
+                        }
                         self.close_subpage();
                         return if changed { vec![Effect::Save] } else { vec![] };
                     }

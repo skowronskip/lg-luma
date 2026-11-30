@@ -51,6 +51,9 @@ export async function generateVectorAssets() {
         'movistar-plus',
         'nrk-tv',
         'tvp-vod',
+        'xbox',
+        'playstation',
+        'toya',
       ].includes(name),
       light_ink: expanded && !['live-tv', 'browser'].includes(name),
       trim: expanded,
@@ -66,7 +69,13 @@ export async function generateVectorAssets() {
     assets.push({
       source: path.join(root, 'assets/ui-icons', file),
       output: path.join(out, 'ui-icons', `${name}.lvec`),
-      monochrome: ['input-sony', 'input-dvd', 'input-blu-ray'].includes(name),
+      monochrome: [
+        'input-sony',
+        'input-dvd',
+        'input-blu-ray',
+        'input-retropie',
+        'input-toya',
+      ].includes(name),
       trim: name.startsWith('input-'),
       reference_size: 256,
     });

@@ -70,6 +70,8 @@ Player's two clipped, translucent gradient copies are flattened to one solid cya
 Polsat Box Go's source glyphs and mark are
 recoloured white and repositioned into the current stacked layout. TVP Sport's and Canal+'s full-bleed background rectangles are removed in favour of the card surface. TVP VOD has
 no vector source upstream, so it is redrawn as geometric paths from the referenced bitmap.
+TOYA keeps only the wordmark path of its 35th-anniversary lockup. Xbox, PlayStation, RetroPie and
+TOYA are shown on HDMI input cards rather than matched to installed apps.
 
 | SVG asset            | Source / attribution                                                                                                                                                                        | Licence                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
@@ -107,6 +109,10 @@ no vector source upstream, so it is redrawn as geometric paths from the referenc
 | `tvp-sport.svg`      | [TVP Sport 2021](<https://commons.wikimedia.org/wiki/File:TVP_Sport_(2021).svg>), Telewizja Polska                                                                                          | Public domain logo                              |
 | `tvp-vod.svg`        | Redrawn from [TVP VOD](https://commons.wikimedia.org/wiki/File:Logo_TVP_VOD.png), Telewizja Polska                                                                                          | CC BY-SA 4.0 bitmap; redraw shared alike        |
 | `canal-plus.svg`     | [Canal+](https://commons.wikimedia.org/wiki/File:Logo_Canal%2B_1995.svg), Canal+ Group                                                                                                      | Public domain logo                              |
+| `xbox.svg`           | [Xbox 2019](<https://commons.wikimedia.org/wiki/File:Xbox_logo_(2019).svg>), Microsoft; HDMI input card                                                                                     | Public domain logo                              |
+| `playstation.svg`    | [PlayStation](https://commons.wikimedia.org/wiki/File:PlayStation_logo_and_wordmark.svg), Sony Interactive Entertainment; HDMI input card                                                   | Public domain logo                              |
+| `retropie.svg`       | [RetroPie](https://commons.wikimedia.org/wiki/File:RetroPie-Logo.svg), RetroPie Team; HDMI input card                                                                                       | GPL-3.0, text in `assets/licenses/gpl-3.0.txt`  |
+| `toya.svg`           | TOYA wordmark from the [official TOYA logo](https://toya.net.pl/public/images/toya-logo-35lat.svg); HDMI input card                                                                         | TOYA brand artwork, used to identify the device |
 
 Simple Icons contributions use [CC0](https://creativecommons.org/publicdomain/zero/1.0/), with
 the notice bundled in `assets/licenses/simple-icons.txt`. Trademark and other underlying brand

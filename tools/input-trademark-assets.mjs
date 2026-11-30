@@ -11,6 +11,11 @@ export const sources = [
     'Blu-ray_Disc.svg',
     '575bfcc076b9b137c71b3aa039c1ac1aa2d0fcfb667774496250b82a0dc2d7b1',
   ],
+  [
+    'retropie',
+    'RetroPie-Icon.svg',
+    'ac40bc1aa31aef8682bfbf755c5df172b6de2ea462aebd88214c7e68f7c4f18a',
+  ],
 ];
 
 export function sourceUrl(file) {

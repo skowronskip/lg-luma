@@ -168,6 +168,27 @@ export const sources = [
     commons('Logo_Canal%2B_1995.svg'),
     'fe6d163767195aec51eb3168604f37191af6194577dca83205684ebb411b3c43',
   ],
+  // Input cards: these identify devices on HDMI inputs, not installed apps.
+  [
+    'xbox',
+    commons('Xbox_logo_%282019%29.svg'),
+    '3125ef256b609370346686a681d821b52f043e0e16996e190e90b1b59b78f377',
+  ],
+  [
+    'playstation',
+    commons('PlayStation_logo_and_wordmark.svg'),
+    'd06993de30d62ea1ea71b6d76c9c2f03feee0111a2e463186a42f9f271a730ed',
+  ],
+  [
+    'retropie',
+    commons('RetroPie-Logo.svg'),
+    '2d9546aa508d7dd8fe9fececa5162ae2d8dffddf1af7f25149667e9fcda524aa',
+  ],
+  [
+    'toya',
+    'https://toya.net.pl/public/images/toya-logo-35lat.svg',
+    'cd31fe668cf8a775deb63ddc07dbddb26d133095affdbd7728ac24d0993220ab',
+  ],
 ];
 
 async function download(url) {
@@ -224,6 +245,12 @@ export function prepareSvg(name, original, url) {
       `<g transform="translate(-64.2 -109.15) scale(1.85)">${mark}</g>`,
       '</svg>',
     ].join('');
+  }
+  if (name === 'toya') {
+    // The site's only vector logo is the 35th-anniversary lockup. Keep its
+    // TOYA wordmark path and drop the anniversary numerals.
+    const wordmark = svg.match(/<path class="st2" d="([^"]+)"/)[1];
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 465.7 164"><path fill="#595958" fill-rule="evenodd" d="${wordmark}"/></svg>`;
   }
   // The card surface replaces these logos' full-bleed background rectangles.
   if (name === 'tvp-sport') {

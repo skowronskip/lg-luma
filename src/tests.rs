@@ -20,6 +20,8 @@ mod wallpaper_tests;
 #[path = "input-refresh-tests.rs"]
 mod input_refresh_tests;
 
+#[path = "input-card-tests.rs"]
+mod input_card_tests;
 #[path = "input-icon-tests.rs"]
 mod input_icon_tests;
 
