@@ -169,6 +169,11 @@ const surfaces = {
   'tvp-vod': ['#2d55c2', '#143071'],
   'tvp-sport': ['#2c273d', '#14111d'],
   'canal-plus': ['#141414', '#000000'],
+  input: ['#34404c', '#182029'],
+  xbox: ['#107c10', '#0a440a'],
+  playstation: ['#0060c8', '#00296b'],
+  retropie: ['#2a1a1e', '#120a0c'],
+  toya: ['#1f5a8c', '#0d2a45'],
 };
 for (const [brand, [top, bottom]] of Object.entries(surfaces)) {
   const fill =

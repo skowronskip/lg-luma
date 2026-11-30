@@ -1,4 +1,5 @@
 //! Remote-first Liquid Glass surfaces in a logical 1920×1080 layout.
+use crate::model::input_icon;
 use crate::{
     i18n::Language,
     model::{
@@ -1257,6 +1258,7 @@ fn brand_mark(out: &mut Scene, assets: &Assets, app: &App, rect: Rect, language:
             );
         }
         brand => {
+            let input_mark = format!("input-{}", app.mark);
             let (icon, label) = match brand {
                 "live-tv" => ("tv", language.t("liveTV")),
                 "homebrew" => ("coffee", language.t("homebrew")),
@@ -1264,6 +1266,7 @@ fn brand_mark(out: &mut Scene, assets: &Assets, app: &App, rect: Rect, language:
                 "moonlight" => ("moonlight", "Moonlight"),
                 "gaming" => ("gaming", app.title.as_str()),
                 "custom" => (app.mark, app.title.as_str()),
+                "input" => (input_mark.as_str(), app.title.as_str()),
                 _ => ("generic", app.title.as_str()),
             };
             let font = if brand == "generic" {
@@ -4211,18 +4214,14 @@ fn input_name_rows(out: &mut Scene, state: &State, assets: &Assets, id: &str, y:
                 .map(|input| input_icon(input, state.preferences.input_name(input)))
         })
         .unwrap_or("hdmi");
+    let icon_y = y + if custom.is_some() { 186.7 } else { 102.7 };
     row(
         out,
         state,
         assets,
         Row {
             target: Target::InputIcon,
-            rect: Rect::new(
-                640.,
-                y + if custom.is_some() { 186.7 } else { 102.7 },
-                1120.,
-                72.,
-            ),
+            rect: Rect::new(640., icon_y, 1120., 72.),
             title: language.t("inputIcon"),
             icon: Some(&format!("input-{preview}")),
             value: Some(language.t(label)),
@@ -4231,6 +4230,28 @@ fn input_name_rows(out: &mut Scene, state: &State, assets: &Assets, id: &str, y:
             chevron: true,
         },
     );
+    // USB storage opens a media browser rather than switching inputs.
+    if !id.starts_with(crate::model::USB_INPUT_PREFIX) {
+        row(
+            out,
+            state,
+            assets,
+            Row {
+                target: Target::InputCard,
+                rect: Rect::new(640., icon_y + 84., 1120., 72.),
+                title: language.t("inputCard"),
+                icon: Some("grid"),
+                value: Some(language.t(if state.preferences.input_card(id) {
+                    "stateOn"
+                } else {
+                    "stateOff"
+                })),
+                description: None,
+                selected: false,
+                chevron: false,
+            },
+        );
+    }
 }
 
 fn settings_surface(out: &mut Scene, rect: Rect, radius: f32) {
@@ -4311,72 +4332,6 @@ fn shorten(text: &str) -> String {
     }
 }
 
-/// A custom name such as "PS5" can choose the icon; otherwise the TV's label.
-fn input_icon(input: &Input, custom: Option<&str>) -> &'static str {
-    if input.is_usb_storage() {
-        return "usb";
-    }
-    custom
-        .map(device_icon)
-        .filter(|icon| *icon != "hdmi")
-        .unwrap_or_else(|| device_icon(&input.title))
-}
-
-fn device_icon(name: &str) -> &'static str {
-    // TV labels can append a device category, e.g. "PS5 Game Console".
-    // Match short aliases as words so unrelated names do not acquire branding.
-    let playstation_alias = name.split(|ch: char| !ch.is_alphanumeric()).any(|word| {
-        ["ps1", "ps2", "ps3", "ps4", "ps5"]
-            .iter()
-            .any(|alias| word.eq_ignore_ascii_case(alias))
-    });
-    let steam_alias = name
-        .split(|ch: char| !ch.is_alphanumeric())
-        .any(|word| word.eq_ignore_ascii_case("steam"));
-    let name = name.to_lowercase().replace(' ', "");
-    if playstation_alias
-        || name.contains("playstation")
-        || ["ps1", "ps2", "ps3", "ps4", "ps5"].contains(&name.as_str())
-    {
-        "playstation"
-    } else if steam_alias {
-        "steam"
-    } else if name.contains("appletv") {
-        "apple-tv"
-    } else if name.contains("usb") {
-        "usb"
-    } else if name.contains("switch2") {
-        "switch2"
-    } else if name.contains("switch") {
-        "switch"
-    } else if name.contains("shield") {
-        "shield"
-    } else if name.contains("xbox") {
-        "xbox"
-    } else if name.contains("blu-ray") || name.contains("bluray") {
-        "blu-ray"
-    } else if name.contains("dvd") {
-        "dvd"
-    } else if name.contains("disk") || name.contains("disc") || name.contains("cdplayer") {
-        "disk"
-    } else if name.contains("sony") {
-        "sony"
-    } else if name.contains("console") {
-        "console"
-    } else if ["pc", "computer", "laptop"]
-        .iter()
-        .any(|part| name.contains(part))
-    {
-        "computer"
-    } else if ["stream", "fire", "roku"]
-        .iter()
-        .any(|part| name.contains(part))
-    {
-        "streamer"
-    } else {
-        "hdmi"
-    }
-}
 fn input_status_color(input: &Input) -> u32 {
     match (input.connected, input.signal) {
         (Some(true), Some(false)) => 0xf5b84b,
@@ -5085,7 +5040,7 @@ fn full_screen_fill(draw: &Draw) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Input, InputMode, Preferences, demo_inventory};
+    use crate::model::{Input, InputMode, Preferences, demo_inventory, device_icon};
 
     #[test]
     fn move_arrows_are_centered_in_the_badge_and_app_card() {

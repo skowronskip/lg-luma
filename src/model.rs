@@ -83,7 +83,7 @@ pub struct Input {
 impl Input {
     /// A storage identity, not an application ID or an HDMI source.
     pub fn is_usb_storage(&self) -> bool {
-        self.id.starts_with("luma.usb.")
+        self.id.starts_with(USB_INPUT_PREFIX)
     }
 }
 
@@ -164,6 +164,10 @@ pub const TILE_ICONS: [(&str, &str); 15] = [
 ];
 
 pub const CUSTOM_TILE_PREFIX: &str = "custom.";
+/// Storage inputs use this synthetic prefix rather than an application ID.
+pub const USB_INPUT_PREFIX: &str = "luma.usb.";
+/// Apps with this category are HDMI inputs shown as cards, not TV applications.
+pub const INPUT_CARD_CATEGORY: &str = "Input";
 pub const TILE_LIMIT: usize = 64;
 pub const TILE_URL_LIMIT: usize = 512;
 
@@ -531,6 +535,8 @@ pub struct Preferences {
     pub input_names: BTreeMap<String, String>,
     /// Bundled input icon overrides by input app ID; absent means automatic detection.
     pub input_icons: BTreeMap<String, String>,
+    /// HDMI input IDs shown as app cards instead of header pills.
+    pub input_cards: Vec<String>,
     #[serde(deserialize_with = "crate::weather::deserialize_enabled")]
     pub show_weather: bool,
     #[serde(deserialize_with = "crate::weather::deserialize_location")]
@@ -590,6 +596,7 @@ impl Default for Preferences {
             input_modes: BTreeMap::new(),
             input_names: BTreeMap::new(),
             input_icons: BTreeMap::new(),
+            input_cards: vec![],
             show_weather: true,
             weather_location: None,
             temperature_unit: Unit::Celsius,
@@ -918,6 +925,9 @@ impl Preferences {
     }
 
     pub fn input_visible(&self, input: &Input) -> bool {
+        if self.input_card(&input.id) {
+            return false;
+        }
         match self.input_modes.get(&input.id).copied().unwrap_or_default() {
             InputMode::On => true,
             InputMode::Off => false,
@@ -948,6 +958,47 @@ impl Preferences {
             self.input_names.remove(id).is_some()
         } else {
             self.input_names.insert(id.into(), name.clone()) != Some(name)
+        }
+    }
+
+    /// Whether an HDMI input is shown as an app card. USB storage never is.
+    pub fn input_card(&self, id: &str) -> bool {
+        self.input_cards.iter().any(|card| card == id)
+    }
+
+    /// Returns whether the saved choice changed.
+    pub fn set_input_card(&mut self, id: &str, shown: bool) -> bool {
+        if !valid_app_id(id) || id.starts_with(USB_INPUT_PREFIX) {
+            return false;
+        }
+        if shown == self.input_card(id) {
+            return false;
+        }
+        if shown {
+            self.input_cards.push(id.into());
+            self.input_cards.sort();
+        } else {
+            self.input_cards.retain(|card| card != id);
+        }
+        true
+    }
+
+    /// The saved icon, otherwise the one detected from the custom name or TV label.
+    pub fn resolved_input_icon(&self, input: &Input) -> &'static str {
+        self.input_icon(&input.id)
+            .unwrap_or_else(|| input_icon(input, self.input_name(input)))
+    }
+
+    /// The app-card form of an input: launching its ID switches to the input.
+    pub fn input_card_app(&self, input: &Input) -> App {
+        let icon = self.resolved_input_icon(input);
+        App {
+            id: input.id.clone(),
+            title: self.input_title(input).into(),
+            brand: crate::branding::input_card_brand(icon).into(),
+            category: INPUT_CARD_CATEGORY.into(),
+            icon: None,
+            mark: icon,
         }
     }
 
@@ -1088,6 +1139,12 @@ impl Preferences {
             valid_app_id(id) && INPUT_ICONS.iter().any(|(known, _)| *known == icon)
         });
         self.input_modes.retain(|id, _| valid_app_id(id));
+        let mut seen = std::collections::BTreeSet::new();
+        self.input_cards.retain(|id| {
+            valid_app_id(id) && !id.starts_with(USB_INPUT_PREFIX) && seen.insert(id.clone())
+        });
+        self.input_cards.sort();
+        self.input_cards.truncate(64);
         self.input_names = std::mem::take(&mut self.input_names)
             .into_iter()
             .filter(|(id, _)| valid_app_id(id))
@@ -1099,7 +1156,7 @@ impl Preferences {
 }
 
 /// Every bundled device SVG offered by the native input icon picker.
-pub const INPUT_ICONS: [(&str, &str); 16] = [
+pub const INPUT_ICONS: [(&str, &str); 18] = [
     ("hdmi", "inputIconHdmi"),
     ("usb", "inputIconUsb"),
     ("apple-tv", "inputIconAppleTv"),
@@ -1116,8 +1173,80 @@ pub const INPUT_ICONS: [(&str, &str); 16] = [
     ("blu-ray", "inputIconBluRay"),
     ("disk", "inputIconDisk"),
     ("xbox", "inputIconXbox"),
+    ("retropie", "inputIconRetroPie"),
+    ("toya", "inputIconToya"),
 ];
 
+/// A custom name such as "PS5" can choose the icon; otherwise the TV's label.
+pub fn input_icon(input: &Input, custom: Option<&str>) -> &'static str {
+    if input.is_usb_storage() {
+        return "usb";
+    }
+    custom
+        .map(device_icon)
+        .filter(|icon| *icon != "hdmi")
+        .unwrap_or_else(|| device_icon(&input.title))
+}
+
+pub fn device_icon(name: &str) -> &'static str {
+    // TV labels can append a device category, e.g. "PS5 Game Console".
+    // Match short aliases as words so unrelated names do not acquire branding.
+    let playstation_alias = name.split(|ch: char| !ch.is_alphanumeric()).any(|word| {
+        ["ps1", "ps2", "ps3", "ps4", "ps5"]
+            .iter()
+            .any(|alias| word.eq_ignore_ascii_case(alias))
+    });
+    let steam_alias = name
+        .split(|ch: char| !ch.is_alphanumeric())
+        .any(|word| word.eq_ignore_ascii_case("steam"));
+    let name = name.to_lowercase().replace(' ', "");
+    if playstation_alias
+        || name.contains("playstation")
+        || ["ps1", "ps2", "ps3", "ps4", "ps5"].contains(&name.as_str())
+    {
+        "playstation"
+    } else if steam_alias {
+        "steam"
+    } else if name.contains("appletv") {
+        "apple-tv"
+    } else if name.contains("usb") {
+        "usb"
+    } else if name.contains("switch2") {
+        "switch2"
+    } else if name.contains("switch") {
+        "switch"
+    } else if name.contains("shield") {
+        "shield"
+    } else if name.contains("xbox") {
+        "xbox"
+    } else if name.contains("retropie") {
+        "retropie"
+    } else if name.contains("toya") {
+        "toya"
+    } else if name.contains("blu-ray") || name.contains("bluray") {
+        "blu-ray"
+    } else if name.contains("dvd") {
+        "dvd"
+    } else if name.contains("disk") || name.contains("disc") || name.contains("cdplayer") {
+        "disk"
+    } else if name.contains("sony") {
+        "sony"
+    } else if name.contains("console") {
+        "console"
+    } else if ["pc", "computer", "laptop"]
+        .iter()
+        .any(|part| name.contains(part))
+    {
+        "computer"
+    } else if ["stream", "fire", "roku"]
+        .iter()
+        .any(|part| name.contains(part))
+    {
+        "streamer"
+    } else {
+        "hdmi"
+    }
+}
 pub const INPUT_NAME_LIMIT: usize = 40;
 
 pub fn clean_input_name(name: &str) -> String {

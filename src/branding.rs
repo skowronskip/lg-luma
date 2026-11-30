@@ -31,6 +31,10 @@ impl Brand {
             "tvp-vod" => (0.46, 88.),
             "tvp-sport" => (0.72, 44.),
             "canal-plus" => (0.66, 52.),
+            "xbox" => (0.46, 96.),
+            "playstation" => (0.70, 48.),
+            "retropie" => (0.70, 60.),
+            "toya" => (0.56, 56.),
             "filmin" => (0.62, 46.),
             "hbo-max" | "bbc-iplayer" | "crunchyroll" | "twitch" | "dazn" | "paramount-plus"
             | "channel-4" | "wavve" => (0.70, 64.),
@@ -151,12 +155,41 @@ pub const BRANDS: &[Brand] = &[
     video("canal-plus", "Canal+", &["canalplus"]),
 ];
 
+/// Curated artwork for devices on HDMI inputs shown as app cards. These are
+/// selected by the input's icon, never by an installed application's ID.
+pub const INPUT_BRANDS: &[Brand] = &[
+    input("xbox", "Xbox"),
+    input("playstation", "PlayStation"),
+    input("retropie", "RetroPie"),
+    input("toya", "TOYA"),
+];
+
+const fn input(key: &'static str, title: &'static str) -> Brand {
+    Brand {
+        key,
+        title,
+        ids: &[],
+        category: crate::model::INPUT_CARD_CATEGORY,
+    }
+}
+
+/// Inputs without curated artwork use the generic input surface with their icon.
+pub fn input_card_brand(icon: &str) -> &'static str {
+    INPUT_BRANDS
+        .iter()
+        .find(|brand| brand.key == icon)
+        .map_or("input", |brand| brand.key)
+}
+
 pub fn for_app(id: &str) -> Option<&'static Brand> {
     BRANDS.iter().find(|brand| brand.ids.contains(&id))
 }
 
 pub fn for_key(key: &str) -> Option<&'static Brand> {
-    BRANDS.iter().find(|brand| brand.key == key)
+    BRANDS
+        .iter()
+        .chain(INPUT_BRANDS)
+        .find(|brand| brand.key == key)
 }
 
 #[cfg(test)]
@@ -198,6 +231,32 @@ mod tests {
             "com.nowtv.hk",
         ] {
             assert!(for_app(id).is_none());
+        }
+    }
+
+    #[test]
+    fn input_brands_are_selected_by_input_icon_and_never_by_app_id() {
+        for brand in INPUT_BRANDS {
+            assert!(brand.ids.is_empty());
+            assert!(
+                crate::model::INPUT_ICONS
+                    .iter()
+                    .any(|(icon, _)| *icon == brand.key),
+                "{} has no input icon",
+                brand.key
+            );
+            assert_eq!(input_card_brand(brand.key), brand.key);
+            assert!(for_app(brand.key).is_none());
+            assert!(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join(format!("assets/logos/{}.svg", brand.key))
+                    .is_file()
+            );
+        }
+        for (icon, _) in crate::model::INPUT_ICONS {
+            if !INPUT_BRANDS.iter().any(|brand| brand.key == icon) {
+                assert_eq!(input_card_brand(icon), "input");
+            }
         }
     }
 

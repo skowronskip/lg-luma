@@ -9,8 +9,11 @@ all trademarks remain the property of their respective owners.
 | Sony | [Sony wordmark](https://commons.wikimedia.org/wiki/File:Sony_logo.svg), Sony / Yasuo Kuroki |
 | DVD | [DVD logo](https://commons.wikimedia.org/wiki/File:DVD_logo.svg), DVD Forum, extracted from the official member PDF |
 | Blu-ray | [Blu-ray Disc logo](https://commons.wikimedia.org/wiki/File:Blu-ray_Disc.svg), Blu-ray Disc Association, derived from the press EPS |
+| RetroPie | [RetroPie icon](https://commons.wikimedia.org/wiki/File:RetroPie-Icon.svg), RetroPie Team, GPL-3.0 (full text in `gpl-3.0.txt`) |
+| TOYA | TOYA wordmark from the [official TOYA logo](https://toya.net.pl/public/images/toya-logo-35lat.svg); anniversary numerals removed |
 
-The linked Commons descriptions classify these text/geometric logos as **PD-textlogo**.
+The linked Commons descriptions classify the Sony, DVD and Blu-ray text/geometric logos as
+**PD-textlogo**. The RetroPie icon is GPL-3.0; the TOYA wordmark identifies the operator's decoder.
 That copyright classification does not grant trademark rights or certify a device.
 “Disk” uses an original generic disc icon, not trademark artwork.
 

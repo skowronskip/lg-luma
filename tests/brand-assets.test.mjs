@@ -11,7 +11,7 @@ import {
 } from '../tools/input-trademark-assets.mjs';
 
 test('every expanded brand has standalone, renderable vector artwork and pinned provenance', async () => {
-  assert.equal(sources.length, 31);
+  assert.equal(sources.length, 35);
   for (const [name, url, hash] of sources) {
     assert.match(hash, /^[0-9a-f]{64}$/, name);
     const svg = await fs.readFile(new URL(`../assets/logos/${name}.svg`, import.meta.url), 'utf8');
@@ -62,6 +62,7 @@ test('input trademark marks retain pinned artwork and render without distortion'
     sony: 'd71dc296ee3e376ff1082776d0ba7b9a779ae13909b696635ce87e112d2f70c7',
     dvd: '23cbe414dcf8eec711d1ca58cce9319a1ce13b5095a69b16e85c35c05fba71ec',
     'blu-ray': '28fcf3afb168cafdc8be275ec8b0d3f06475b56a5a8f6eeb82413434da1ecb18',
+    retropie: 'c4a8c9caa01ce0fe0b2c9f504f63cbe9366f3a1a6498d4586c4933ef852ed7af',
   };
   for (const [name, file, originalHash] of inputSources) {
     assert.match(originalHash, /^[0-9a-f]{64}$/);

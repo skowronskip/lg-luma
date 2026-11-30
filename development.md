@@ -433,13 +433,27 @@ Input icon picker: **Settings → Inputs → select input → Icon** opens a
 native picker for bundled input SVG icons. Its choices are **Automatic** (default label detection),
 **HDMI**, **USB**, **Apple TV**, **Computer**, **Console**, **PlayStation**, **NVIDIA Shield**,
 **Streaming device**, **Nintendo Switch**, **Nintendo Switch 2**, **Sony**, **DVD**, **Blu-ray**,
-**Disk**, and **Xbox**. Sony, DVD, Blu-ray, and Disk use sourced trademark artwork (Disk uses
-the Compact Disc wordmark), with provenance in `assets/licenses/input-trademarks.md`.
+**Disk**, **Xbox**, **RetroPie** and **TOYA**. Sony, DVD, Blu-ray, RetroPie and TOYA use sourced
+trademark artwork; Disk uses a generic disc icon, with provenance in `assets/licenses/input-trademarks.md`.
 Sony and media-player names are detected automatically; more specific
 PlayStation or DVD/Blu-ray names take precedence over Sony. An explicit choice
 is persisted per input across restarts; choosing **Automatic** clears only that input's
 icon override and restores label-based detection. Existing inputs without an override continue
 using Automatic. This is a backward-compatible feature and does not change input names or visibility.
+
+Input cards: **Settings → Inputs → select input → Show as app card** (off by default) turns an
+HDMI input into an app card, persisted by input ID in `input_cards`. Like a newly installed app, the
+card appears in the app drawer rather than being pinned; it can then be favorited, reordered and
+hidden like any app. OK launches the input's own ID (`com.webos.app.hdmiN`), the same request a header pill sends. A card replaces
+the input's header pill regardless of its On/Off/Auto mode; turning the card off restores the pill
+and removes the card from favorites and hidden apps. USB storage cannot become a card.
+Cards are rebuilt from preferences after every inventory, input, name or icon change, so a refresh
+never duplicates or loses them, and an input missing from a refresh drops its card until it returns.
+The card's artwork follows the input's icon (saved choice, else detection from its name or label):
+Xbox, PlayStation, RetroPie and TOYA have curated logos in `assets/logos/`, listed in
+`branding::INPUT_BRANDS` rather than matched to app IDs. Other icons draw the input icon and
+name on the generic `input` surface. RetroPie and TOYA are also input icon choices, detected from
+names containing “RetroPie” or “TOYA”. Card launches are counted for usage sorting.
 
 Home favorites form one horizontal glass dock. General → App drawer groups Style, Sorting,
 and Show app names. Style selects `tvos` (default) or

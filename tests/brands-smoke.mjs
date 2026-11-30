@@ -39,9 +39,14 @@ try {
     .filter((file) => file.endsWith('.svg'))
     .map((file) => path.parse(file).name)
     .sort();
+  // Device logos appear on HDMI input cards, chosen by the input's icon rather than
+  // an installed app, so the gallery shows each one on a demo input turned into a card.
+  const inputLogos = ['xbox', 'playstation', 'retropie', 'toya'];
+  const demoInput = 'com.webos.app.hdmi3';
   const cards = [];
   for (const [index, logo] of logos.entries()) {
-    const app = inventory.find((app) => app.brand === logo);
+    const device = inputLogos.includes(logo);
+    const app = device ? { id: demoInput } : inventory.find((app) => app.brand === logo);
     assert.ok(app, `Desktop demo is missing ${logo}`);
     // Put this app first in the management gallery without the removed search UI.
     await fs.writeFile(
@@ -51,6 +56,7 @@ try {
         show_weather: false,
         show_app_names: true,
         favorites: [app.id],
+        ...(device ? { input_cards: [demoInput], input_icons: { [demoInput]: logo } } : {}),
       }),
     );
     run(binary, [

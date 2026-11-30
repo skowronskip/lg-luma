@@ -138,15 +138,16 @@ fn remote_input_icon_picker_saves_resets_and_restores_its_parent() {
             .unwrap();
         assert!(selected.rect.y + selected.rect.h <= 1080.);
         assert!(state.scroll > 0.);
+        let last = INPUT_ICONS[INPUT_ICONS.len() - 1].0;
         assert_eq!(state.activate(), vec![Effect::Save]);
-        assert_eq!(state.preferences.input_icon(&id), Some("xbox"));
+        assert_eq!(state.preferences.input_icon(&id), Some(last));
         assert_eq!(state.subpage, Some(Subpage::Input(id.clone())));
         assert_eq!(state.focus, Target::InputIcon);
         state.activate();
         assert_eq!(state.focus, Target::Choice(INPUT_ICONS.len()));
         assert!(state.back().is_empty());
         assert_eq!(state.focus, Target::InputIcon);
-        assert_eq!(state.preferences.input_icon(&id), Some("xbox"));
+        assert_eq!(state.preferences.input_icon(&id), Some(last));
         state.activate();
         state.pointer_focus(Target::Choice(0));
         assert_eq!(state.activate(), vec![Effect::Save]);
