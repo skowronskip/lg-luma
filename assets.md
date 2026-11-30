@@ -66,6 +66,10 @@ ordinary builds and TV rendering remain offline. `pnpm assets:brands` is an opti
 restoration command. The mesh compiler tightly fits these logos and applies white/dark-card ink
 treatments while retaining selected brand colours. Peacock and Watcha have redundant rectangular
 clips removed. Coupang Play's static SVG paths are extracted from its source component.
+Player's two clipped, translucent gradient copies are flattened to one solid cyan outline, and
+Polsat Box Go's source glyphs and mark are
+recoloured white and repositioned into the current stacked layout. TVP Sport's and Canal+'s full-bleed background rectangles are removed in favour of the card surface. TVP VOD has
+no vector source upstream, so it is redrawn as geometric paths from the referenced bitmap.
 
 | SVG asset            | Source / attribution                                                                                                                                                                        | Licence                                         |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
@@ -98,6 +102,11 @@ clips removed. Coupang Play's static SVG paths are extracted from its source com
 | `filmin.svg`         | Filmin, [SVG source preserved by DCueto](https://github.com/DCueto/filmin-svelte-clone/blob/36c977e31ec76abb42473b243584acbaed23579f/src/assets/filmin_logo.svg), originally Brandlogos.net | Filmin brand artwork, used to identify the app  |
 | `nrk-tv.svg`         | [Official NRK TV wordmark](https://tv.nrk.no)                                                                                                                                               | NRK brand artwork, used to identify the app     |
 | `tv2-play.svg`       | [Official TV 2 Play logo](https://play.tv2.no)                                                                                                                                              | TV 2 brand artwork, used to identify the app    |
+| `player.svg`         | [Player](<https://commons.wikimedia.org/wiki/File:Player_(TVN).svg>), TVN                                                                                                                   | Public domain logo                              |
+| `polsat-box-go.svg`  | [Polsat Box Go](https://commons.wikimedia.org/wiki/File:Polsat_Box_Go.svg), Cyfrowy Polsat                                                                                                  | Public domain logo                              |
+| `tvp-sport.svg`      | [TVP Sport 2021](<https://commons.wikimedia.org/wiki/File:TVP_Sport_(2021).svg>), Telewizja Polska                                                                                          | Public domain logo                              |
+| `tvp-vod.svg`        | Redrawn from [TVP VOD](https://commons.wikimedia.org/wiki/File:Logo_TVP_VOD.png), Telewizja Polska                                                                                          | CC BY-SA 4.0 bitmap; redraw shared alike        |
+| `canal-plus.svg`     | [Canal+](https://commons.wikimedia.org/wiki/File:Logo_Canal%2B_1995.svg), Canal+ Group                                                                                                      | Public domain logo                              |
 
 Simple Icons contributions use [CC0](https://creativecommons.org/publicdomain/zero/1.0/), with
 the notice bundled in `assets/licenses/simple-icons.txt`. Trademark and other underlying brand

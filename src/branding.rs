@@ -26,6 +26,11 @@ impl Brand {
             "nrk-tv" => (0.62, 56.),
             "tv2-play" => (0.56, 80.),
             "plex" => (0.62, 52.),
+            "player" => (0.62, 52.),
+            "polsat-box-go" => (0.66, 100.),
+            "tvp-vod" => (0.46, 88.),
+            "tvp-sport" => (0.72, 44.),
+            "canal-plus" => (0.66, 52.),
             "filmin" => (0.62, 46.),
             "hbo-max" | "bbc-iplayer" | "crunchyroll" | "twitch" | "dazn" | "paramount-plus"
             | "channel-4" | "wavve" => (0.70, 64.),
@@ -139,6 +144,11 @@ pub const BRANDS: &[Brand] = &[
     video("filmin", "Filmin", &["filmin"]),
     video("nrk-tv", "NRK TV", &["no.nrk.webos.smarttv"]),
     video("tv2-play", "TV 2 Play", &["tv2sumo"]),
+    video("player", "Player", &["com.accedo.videa.tvn"]),
+    video("polsat-box-go", "Polsat Box Go", &["ipla"]),
+    video("tvp-vod", "TVP VOD", &["pl.tvp.vod.smarttv"]),
+    video("tvp-sport", "TVP Sport", &["pl.tvp.sport.smarttv"]),
+    video("canal-plus", "Canal+", &["canalplus"]),
 ];
 
 pub fn for_app(id: &str) -> Option<&'static Brand> {

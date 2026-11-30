@@ -148,6 +148,26 @@ export const sources = [
     'https://raw.githubusercontent.com/DCueto/filmin-svelte-clone/36c977e31ec76abb42473b243584acbaed23579f/src/assets/filmin_logo.svg',
     'f9fbaec75b29bedec27236bf3717701b8871344e5bcb0ac8bc2e8c9a0c127b4d',
   ],
+  [
+    'player',
+    commons('Player_%28TVN%29.svg'),
+    '82bdaf00e645c7516a93527f82389d308bc03ff2a4122710b6272b0132003d70',
+  ],
+  [
+    'polsat-box-go',
+    commons('Polsat_Box_Go.svg'),
+    '2c1078b193af892a40b52ea1a5a200e78675e55bf06f77deb079c960d5a04f8c',
+  ],
+  [
+    'tvp-sport',
+    commons('TVP_Sport_%282021%29.svg'),
+    '2ecf5d129fab3c96ddb28246ca870049a0d50cafcd051480cc2c308be24783fa',
+  ],
+  [
+    'canal-plus',
+    commons('Logo_Canal%2B_1995.svg'),
+    'fe6d163767195aec51eb3168604f37191af6194577dca83205684ebb411b3c43',
+  ],
 ];
 
 async function download(url) {
@@ -180,6 +200,37 @@ export function prepareSvg(name, original, url) {
     svg = svg
       .replace(/<clipPath\b[^>]*>[\s\S]*?<\/clipPath>/g, '')
       .replace(/\sclip-path="[^"]*"/g, '');
+  }
+  if (name === 'player') {
+    // The wordmark is one outline drawn twice, each copy clipped to a half with
+    // a translucent gradient. Clips are unsupported, so keep one solid copy.
+    const outline = svg.match(/<path class="st0" d="([^"]+)"/)[1].replace(/\s+/g, ' ');
+    svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1305 485"><path fill="#00C1E4" d="${outline}"/></svg>`;
+  }
+  if (name === 'polsat-box-go') {
+    // The current brand stacks the mark above a one-line white wordmark. Reuse
+    // the source's own glyph and mark outlines, only repositioning them.
+    const [, head, polsat, loose, mark] = svg.match(
+      /^(<svg[^>]*>[\s\S]*?<\/defs>)(<g transform="translate\(33\.821 0\)">[\s\S]*?<\/g>)((?:<path[^>]*\/>){5})(<g[\s\S]*?<\/g>)<\/svg>$/,
+    );
+    const glyphs = loose.match(/<path[^>]*\/>/g);
+    svg = [
+      head
+        .replace(/ width="[^"]*" height="[^"]*" viewBox="[^"]*"/, ' viewBox="0 0 345 168"')
+        .replace('fill:#ffc700', 'fill:#fff'),
+      `<g transform="translate(-33.8 118.2)">${polsat}</g>`,
+      `<g transform="translate(178 56.9)">${glyphs.slice(0, 3).join('')}</g>`,
+      `<g transform="translate(116.3 56.9)">${glyphs.slice(3).join('')}</g>`,
+      `<g transform="translate(-64.2 -109.15) scale(1.85)">${mark}</g>`,
+      '</svg>',
+    ].join('');
+  }
+  // The card surface replaces these logos' full-bleed background rectangles.
+  if (name === 'tvp-sport') {
+    svg = svg.replace(/<rect class="st0"[^>]*\/>/, '');
+  }
+  if (name === 'canal-plus') {
+    svg = svg.replace(/<path\s+d="[^"]*"\s+id="path25"[^>]*\/>/, '');
   }
   // Source provenance stays beside the original paths. Display-only white
   // treatments and tight bounds are applied by the host mesh compiler.
