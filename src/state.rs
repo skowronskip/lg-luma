@@ -29,6 +29,8 @@ pub const SETTINGS_LIST_BOTTOM_PADDING: f32 = 48.;
 pub const TV_INPUT_ROW: usize = 18;
 /// App drawer row: the grid turns opaque before the motion ends (smooth_drawer_fade).
 pub const SMOOTH_DRAWER_FADE_SETTING: usize = 19;
+pub const SCREENSAVER_TIME_SETTING: usize = 20;
+pub const SCREENSAVER_STYLE_SETTING: usize = 21;
 pub const APPS_COLUMNS: usize = 6;
 pub const DRAWER_PADDING: f32 = 24.;
 pub const DRAWER_NAME_TOP: f32 = 12.;
@@ -217,6 +219,8 @@ pub enum Subpage {
     AppDrawerStyle,
     AppDrawer,
     RecentApps,
+    ScreensaverTime,
+    ScreensaverStyle,
     TextRendering,
     WeatherIcons,
     Attributions,
@@ -321,6 +325,34 @@ pub struct State {
     pub input_name: String,
     pub recents: crate::recents::Recents,
     pub tv_input: TvInput,
+    /// The last remote, pointer or controller input; the screen saver's idle clock.
+    pub last_activity: Instant,
+    pub screensaver: Option<Screensaver>,
+    /// A diagnostic idle time (LUMA_SCREENSAVER_AFTER seconds) for quick checks.
+    pub screensaver_after: Option<Duration>,
+}
+
+/// The running screen saver. The first input only ends it, without acting.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screensaver {
+    pub started: Instant,
+    /// The aerial video the TV is playing, by index into `crate::aerial::AERIALS`.
+    pub aerial: Option<usize>,
+    /// Photos replace aerial videos where the TV's media pipeline is unavailable or fails.
+    pub fallback: bool,
+}
+
+impl Screensaver {
+    /// The style actually shown: aerials fall back to photos until a video plays.
+    pub fn style(&self, preferences: &Preferences) -> crate::model::ScreensaverStyle {
+        use crate::model::ScreensaverStyle;
+        match preferences.screensaver_style {
+            ScreensaverStyle::Aerial if self.fallback || self.aerial.is_none() => {
+                ScreensaverStyle::Photos
+            }
+            style => style,
+        }
+    }
 }
 
 impl State {
@@ -369,6 +401,9 @@ impl State {
             hover: None,
             pressed: None,
             previous_background: None,
+            last_activity: Instant::now(),
+            screensaver: None,
+            screensaver_after: None,
             background_fade: BACKGROUND_FADE,
             wallpapers: vec![],
             deleting_wallpaper: None,
@@ -596,11 +631,55 @@ impl State {
                     || self.recents.cards_animating(self.pointer)))
             || self.previous_background.is_some()
             || self.panel_started.is_some()
+            || self.screensaver.as_ref().is_some_and(|saver| {
+                !self.preferences.reduced_motion
+                    && saver.style(&self.preferences) == crate::model::ScreensaverStyle::Photos
+            })
             || (!self.preferences.reduced_motion
                 && self
                     .notice
                     .as_ref()
                     .is_some_and(|(_, start)| start.elapsed() < Duration::from_millis(120)))
+    }
+
+    pub fn note_activity(&mut self, now: Instant) {
+        self.last_activity = now;
+    }
+
+    /// Idle long enough on a resting Home: no overlay, drawer, keyboard or loading screen.
+    pub fn screensaver_due(&self, now: Instant) -> bool {
+        let minutes = self.preferences.screensaver_minutes;
+        let delay = self
+            .screensaver_after
+            .unwrap_or(Duration::from_secs(u64::from(minutes) * 60));
+        (minutes > 0 || self.screensaver_after.is_some())
+            && self.screensaver.is_none()
+            && self.page == Page::Home
+            && self.overlay.is_none()
+            && !self.loading
+            && !self.text_input_active()
+            && self.drawer_visibility == 0.
+            && now.saturating_duration_since(self.last_activity) >= delay
+    }
+
+    pub fn start_screensaver(&mut self, now: Instant) {
+        self.screensaver = Some(Screensaver {
+            started: now,
+            aerial: None,
+            fallback: false,
+        });
+        self.pressed = None;
+        self.dirty = true;
+    }
+
+    /// Returns whether a screen saver was running; its input is then consumed.
+    pub fn stop_screensaver(&mut self, now: Instant) -> bool {
+        self.last_activity = now;
+        let running = self.screensaver.take().is_some();
+        if running {
+            self.dirty = true;
+        }
+        running
     }
 
     /// Home's lifecycle relaunch returns directly to Home, even from an overlay.
@@ -1496,6 +1575,8 @@ impl State {
             }
             Some(Subpage::AppDrawer) => Target::Setting(13),
             Some(Subpage::RecentApps) => Target::Setting(12),
+            Some(Subpage::ScreensaverTime) => Target::Setting(SCREENSAVER_TIME_SETTING),
+            Some(Subpage::ScreensaverStyle) => Target::Setting(SCREENSAVER_STYLE_SETTING),
             None => Target::Sidebar(self.section),
         };
         self.scroll = 0.;
@@ -1872,6 +1953,8 @@ impl State {
                         | Subpage::AppDrawerStyle,
                     ) => 2,
                     Some(Subpage::RecentApps) => crate::model::RecentAppsBehavior::ALL.len(),
+                    Some(Subpage::ScreensaverTime) => crate::model::SCREENSAVER_MINUTES.len(),
+                    Some(Subpage::ScreensaverStyle) => crate::model::ScreensaverStyle::ALL.len(),
                     Some(Subpage::WeatherIcons) => crate::model::WeatherIconStyle::ALL.len(),
                     Some(Subpage::InputIcons(_)) => crate::model::INPUT_ICONS.len() + 1,
                     Some(Subpage::Language) => Language::ALL.len(),
@@ -3216,6 +3299,32 @@ impl State {
                     SMOOTH_DRAWER_FADE_SETTING => {
                         self.preferences.smooth_drawer_fade = !self.preferences.smooth_drawer_fade
                     }
+                    SCREENSAVER_TIME_SETTING => {
+                        self.subpage = Some(Subpage::ScreensaverTime);
+                        self.focus = Target::Choice(
+                            crate::model::SCREENSAVER_MINUTES
+                                .iter()
+                                .position(|minutes| {
+                                    *minutes == self.preferences.screensaver_minutes
+                                })
+                                .unwrap_or(0),
+                        );
+                        self.scroll = 0.;
+                        self.panel_started = (!self.preferences.reduced_motion).then(Instant::now);
+                        return vec![];
+                    }
+                    SCREENSAVER_STYLE_SETTING => {
+                        self.subpage = Some(Subpage::ScreensaverStyle);
+                        self.focus = Target::Choice(
+                            crate::model::ScreensaverStyle::ALL
+                                .iter()
+                                .position(|style| *style == self.preferences.screensaver_style)
+                                .unwrap_or(0),
+                        );
+                        self.scroll = 0.;
+                        self.panel_started = (!self.preferences.reduced_motion).then(Instant::now);
+                        return vec![];
+                    }
                     13 => {
                         self.subpage = Some(Subpage::AppDrawer);
                         self.focus = Target::Setting(15);
@@ -3410,6 +3519,14 @@ impl State {
                     Some(Subpage::RecentApps) => {
                         self.preferences.recent_apps_behavior =
                             crate::model::RecentAppsBehavior::ALL[index.min(2)];
+                    }
+                    Some(Subpage::ScreensaverTime) => {
+                        self.preferences.screensaver_minutes =
+                            crate::model::SCREENSAVER_MINUTES[index.min(4)];
+                    }
+                    Some(Subpage::ScreensaverStyle) => {
+                        self.preferences.screensaver_style =
+                            crate::model::ScreensaverStyle::ALL[index.min(2)];
                     }
                     Some(Subpage::ClockFormat) => self.preferences.hour_24 = index == 1,
                     Some(Subpage::TimeFormat) => self.preferences.show_seconds = index == 1,

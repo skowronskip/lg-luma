@@ -338,6 +338,95 @@ pub fn subscribe(
     }
 }
 
+/// A subscription that ends when dropped, unlike `subscribe`: the worker cancels the call,
+/// unregisters its connection and frees the handler. For short-lived streams such as one
+/// video's playback events. Replies reach `on_message` on the worker thread.
+pub struct Subscription {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+pub fn subscribe_until_dropped(
+    uri: &str,
+    payload: &Value,
+    on_message: impl FnMut(Value) + Send + 'static,
+) -> Result<Subscription, String> {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    let uri = CString::new(uri).map_err(|_| "Invalid Luna URI")?;
+    let payload = CString::new(payload.to_string()).map_err(|_| "Invalid Luna payload")?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (started, handshake) = mpsc::sync_channel::<Result<(), String>>(1);
+    let flag = stop.clone();
+    let worker = thread::Builder::new()
+        .name("luna-stream".into())
+        .spawn(move || {
+            let connection = match Connection::open() {
+                Ok(connection) => connection,
+                Err(error) => return drop(started.send(Err(error))),
+            };
+            let sink: Box<Sink> = Box::new(Box::new(on_message));
+            let userdata = Box::into_raw(sink);
+            let mut error = Error::new();
+            let mut token = 0;
+            // SAFETY: strings outlive the call; the sink is freed only after cancel and unregister.
+            if !unsafe {
+                LSCall(
+                    connection.handle,
+                    uri.as_ptr(),
+                    payload.as_ptr(),
+                    deliver,
+                    userdata.cast(),
+                    &mut token,
+                    &mut error,
+                )
+            } {
+                // SAFETY: a refused call never registered the callback.
+                drop(unsafe { Box::from_raw(userdata) });
+                let message = format!("Luna stream: {}", error.describe("call submission"));
+                return drop(started.send(Err(message)));
+            }
+            let _ = started.send(Ok(()));
+            while !flag.load(Ordering::Acquire) {
+                // SAFETY: this thread alone drives the connection's private context.
+                unsafe { g_main_context_iteration(connection.context, 0) };
+                thread::sleep(Duration::from_millis(20));
+            }
+            let mut cancel_error = Error::new();
+            // SAFETY: handle/token belong to this live call.
+            if !unsafe { LSCallCancel(connection.handle, token, &mut cancel_error) } {
+                eprintln!("{}", cancel_error.describe("stream cancellation"));
+            }
+            // Unregistration can be refused and keep the callback, so the small handler is
+            // deliberately left allocated rather than risk a dangling pointer.
+            drop(connection);
+            let _ = userdata;
+        })
+        .map_err(|error| error.to_string())?;
+    match handshake.recv_timeout(Duration::from_secs(6)) {
+        Ok(Ok(())) => Ok(Subscription {
+            stop,
+            worker: Some(worker),
+        }),
+        Ok(Err(error)) => Err(error),
+        Err(_) => {
+            stop.store(true, Ordering::Release);
+            Err("Luna stream: no reply".into())
+        }
+    }
+}
+
 /// Like `subscribe`, but the call is made as `app_id` by a root `luna-send -a` child, which the
 /// system bus lets act for an app. For a Home manifest staged under LG's app-ID based role
 /// (webOS 10/11), where Luma's own connection cannot be that app. Requires root. Does not wait

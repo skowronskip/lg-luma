@@ -1,3 +1,4 @@
+mod aerial;
 mod app_artwork;
 // Used by the TV build's Home lifecycle; the host build compiles it for its tests.
 #[cfg(all(feature = "webos", target_os = "linux"))]
@@ -477,6 +478,14 @@ fn compose(state: &mut State, assets: &view::Assets, now: OffsetDateTime) -> vie
 fn wallpaper_upload_active(state: &State, webos: bool, focused: bool, visible: bool) -> bool {
     // Desktop users need to switch to a browser without invalidating the upload URL.
     visible && (!webos || focused) && matches!(state.overlay, Some(Overlay::WallpaperUpload))
+}
+
+/// Varies the first aerial between screen-saver runs; quality does not matter here.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+fn saver_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos() as u64)
 }
 
 fn input_refresh_active(state: &State, webos: bool, focused: bool, visible: bool) -> bool {
@@ -1188,6 +1197,16 @@ fn run() -> Result<(), String> {
         &assets,
         options.time.unwrap_or_else(OffsetDateTime::now_utc),
     );
+    // The aerial video window and its media worker exist only while aerials play.
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    let mut aerial_player: Option<aerial::player::Player> = None;
+    // The key or button that ended the screen saver; its release is swallowed too.
+    let mut saver_release: Option<Event> = None;
+    let mut saver_transparent = false;
+    state.screensaver_after = std::env::var("LUMA_SCREENSAVER_AFTER")
+        .ok()
+        .and_then(|seconds| seconds.parse::<u64>().ok())
+        .map(Duration::from_secs);
     while running {
         let frame_started = Instant::now();
         let now = options
@@ -1204,6 +1223,67 @@ fn run() -> Result<(), String> {
             state.dirty = true;
         }
         state.tick();
+        let instant = Instant::now();
+        if visible && focused && state.screensaver_due(instant) {
+            state.start_screensaver(instant);
+            #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+            if webos && state.preferences.screensaver_style == model::ScreensaverStyle::Aerial {
+                match aerial::player::Player::new() {
+                    Ok(player) => {
+                        let index = aerial::pick(now.hour(), None, saver_seed());
+                        player.play(index, aerial::aerials()[index].url);
+                        aerial_player = Some(player);
+                    }
+                    Err(error) => {
+                        eprintln!("Luma aerial: {error}");
+                        if let Some(saver) = state.screensaver.as_mut() {
+                            saver.fallback = true;
+                        }
+                    }
+                }
+            }
+        }
+        #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+        {
+            if let Some(player) = &aerial_player {
+                while let Ok(event) = player.events.try_recv() {
+                    let Some(saver) = state.screensaver.as_mut() else {
+                        break;
+                    };
+                    match event {
+                        aerial::player::Event::Playing(index) => {
+                            saver.aerial = Some(index);
+                            state.dirty = true;
+                        }
+                        aerial::player::Event::Ended(index) => {
+                            let next = aerial::pick(now.hour(), Some(index), saver_seed());
+                            player.play(next, aerial::aerials()[next].url);
+                        }
+                        aerial::player::Event::Failed(error) => {
+                            eprintln!("Luma aerial: {error}");
+                            saver.aerial = None;
+                            saver.fallback = true;
+                            state.dirty = true;
+                        }
+                    }
+                }
+            }
+            if state
+                .screensaver
+                .as_ref()
+                .is_none_or(|saver| saver.fallback)
+            {
+                aerial_player = None;
+            }
+        }
+        let transparent = state.screensaver.as_ref().is_some_and(|saver| {
+            saver.style(&state.preferences) == model::ScreensaverStyle::Aerial
+        });
+        if transparent != saver_transparent {
+            saver_transparent = transparent;
+            renderer.transparent = transparent;
+            state.dirty = true;
+        }
         if let Some(effect) = state.tv_input_due() {
             running &= effects(
                 vec![effect],
@@ -1623,6 +1703,63 @@ fn run() -> Result<(), String> {
             };
             if script_owns_input && external_input {
                 continue;
+            }
+            // Leaving the foreground ends the screen saver.
+            if matches!(
+                event,
+                Event::Window {
+                    win_event: WindowEvent::Hidden
+                        | WindowEvent::Minimized
+                        | WindowEvent::FocusLost,
+                    ..
+                }
+            ) {
+                state.stop_screensaver(Instant::now());
+            }
+            if external_input || controller_input {
+                // Pointer notifications without movement are not activity.
+                let still = matches!(
+                    event,
+                    Event::MouseMotion {
+                        xrel: 0,
+                        yrel: 0,
+                        ..
+                    }
+                );
+                if state.screensaver.is_some() {
+                    // The first real input only ends the screen saver; nothing acts on it.
+                    let press =
+                        matches!(event, Event::KeyDown { .. } | Event::MouseButtonDown { .. });
+                    if !still && !matches!(event, Event::KeyUp { .. } | Event::MouseButtonUp { .. })
+                    {
+                        state.stop_screensaver(Instant::now());
+                        pointer_motion.reset();
+                        saver_release = press.then(|| event.clone());
+                    }
+                    continue;
+                }
+                if let Some(wake) = &saver_release {
+                    let released = match (wake, &event) {
+                        (Event::KeyDown { keycode: a, .. }, Event::KeyUp { keycode: b, .. }) => {
+                            a == b
+                        }
+                        (
+                            Event::MouseButtonDown { mouse_btn: a, .. },
+                            Event::MouseButtonUp { mouse_btn: b, .. },
+                        ) => a == b,
+                        _ => false,
+                    };
+                    if released {
+                        saver_release = None;
+                        continue;
+                    }
+                    if matches!(event, Event::KeyDown { .. } | Event::MouseButtonDown { .. }) {
+                        saver_release = None;
+                    }
+                }
+                if !still {
+                    state.note_activity(Instant::now());
+                }
             }
             // As Home, these go to /tmp/luma-home.log and show whether a relaunch reached the
             // compositor.
