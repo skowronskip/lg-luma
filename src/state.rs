@@ -83,6 +83,11 @@ pub enum Target {
     SettingsMenu,
     LumaSettings,
     TvSettings,
+    ScreenOff,
+    SleepTimer,
+    SoundOutput,
+    /// A webOS sound output in the clock menu's sound list.
+    SoundChoice(String),
     InstallUpdate,
     ConfirmUpdate,
     CheckUpdates,
@@ -182,20 +187,43 @@ pub struct Control {
 
 #[derive(Clone, Debug)]
 pub enum Overlay {
-    UpdateConfirmation { version: String },
+    UpdateConfirmation {
+        version: String,
+    },
     Inputs,
     Settings,
-    Options { id: String, restore: Target },
-    Delete { id: String, restore: Target },
-    Recents { restore: Target },
+    Options {
+        id: String,
+        restore: Target,
+    },
+    Delete {
+        id: String,
+        restore: Target,
+    },
+    Recents {
+        restore: Target,
+    },
     Keyboard,
     SystemKeyboard,
     WallpaperUpload,
     TileEditor,
-    BackgroundOptions { id: String, restore: Target },
-    BackgroundDelete { id: String, restore: Target },
-    WidgetOptions { cell: usize },
-    WidgetCatalog { cell: usize, restore: Target },
+    BackgroundOptions {
+        id: String,
+        restore: Target,
+    },
+    BackgroundDelete {
+        id: String,
+        restore: Target,
+    },
+    WidgetOptions {
+        cell: usize,
+    },
+    WidgetCatalog {
+        cell: usize,
+        restore: Target,
+    },
+    /// The clock menu's list of sound outputs.
+    SoundOutputs,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -264,7 +292,18 @@ pub enum Effect {
     /// Read (`None`) or change Luma's TV input registration.
     TvInput(Option<bool>),
     UpdateDownload(String),
+    /// A clock-menu quick action, run on the platform worker.
+    Quick(crate::quick::Command),
 }
+
+/// The clock menu, top to bottom: settings, then quick actions.
+pub const SETTINGS_MENU: [Target; 5] = [
+    Target::LumaSettings,
+    Target::TvSettings,
+    Target::ScreenOff,
+    Target::SleepTimer,
+    Target::SoundOutput,
+];
 
 pub const KEYS: [&str; 40] = [
     "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S",
@@ -330,6 +369,12 @@ pub struct State {
     pub screensaver: Option<Screensaver>,
     /// A diagnostic idle time (LUMA_SCREENSAVER_AFTER seconds) for quick checks.
     pub screensaver_after: Option<Duration>,
+    /// What the TV last reported for the clock menu's quick actions; `None` before the first read.
+    pub quick: Option<crate::quick::Status>,
+    /// A quick action or status read is running on the platform worker.
+    pub quick_busy: bool,
+    /// Screen off was sent; the next input asks the TV to turn the panel on again.
+    pub screen_off: bool,
 }
 
 /// The running screen saver. The first input only ends it, without acting.
@@ -404,6 +449,9 @@ impl State {
             last_activity: Instant::now(),
             screensaver: None,
             screensaver_after: None,
+            quick: None,
+            quick_busy: false,
+            screen_off: false,
             background_fade: BACKGROUND_FADE,
             wallpapers: vec![],
             deleting_wallpaper: None,
@@ -661,6 +709,8 @@ impl State {
             Some("off")
         } else if self.screensaver.is_some() {
             Some("running")
+        } else if self.screen_off {
+            Some("the screen is off")
         } else if self.page != Page::Home {
             Some("not on Home")
         } else if self.overlay.is_some() {
@@ -1690,8 +1740,13 @@ impl State {
             self.widget_position_cell = next;
             return vec![];
         }
-        if matches!(self.overlay, Some(Overlay::Inputs | Overlay::Settings)) {
-            let targets: Vec<_> = if matches!(self.overlay, Some(Overlay::Inputs)) {
+        if matches!(
+            self.overlay,
+            Some(Overlay::Inputs | Overlay::Settings | Overlay::SoundOutputs)
+        ) {
+            let targets: Vec<_> = if matches!(self.overlay, Some(Overlay::SoundOutputs)) {
+                self.sound_choices()
+            } else if matches!(self.overlay, Some(Overlay::Inputs)) {
                 self.inventory
                     .inputs
                     .iter()
@@ -1699,7 +1754,7 @@ impl State {
                     .map(|input| Target::Input(input.id.clone()))
                     .collect()
             } else {
-                vec![Target::LumaSettings, Target::TvSettings]
+                SETTINGS_MENU.to_vec()
             };
             if let Some(index) = targets.iter().position(|target| *target == self.focus) {
                 let next = match direction {
@@ -2462,6 +2517,129 @@ impl State {
     }
 
     /// The first time the System section shows, read whether LG lists Luma as an input.
+    fn quick_sleep_timer(&mut self) -> Vec<Effect> {
+        let Some(timer) = self.quick.as_ref().and_then(|status| status.sleep) else {
+            return self.quick_unavailable();
+        };
+        if self.quick_busy {
+            return vec![];
+        }
+        let step = crate::quick::next_sleep_step(timer.step);
+        if let Some(status) = &mut self.quick {
+            status.sleep = Some(crate::quick::SleepTimer {
+                step,
+                remaining: step,
+            });
+        }
+        self.quick_busy = true;
+        vec![Effect::Quick(crate::quick::Command::SleepTimer(step))]
+    }
+
+    fn quick_sound_output(&mut self) -> Vec<Effect> {
+        let Some(current) = self
+            .quick
+            .as_ref()
+            .and_then(|status| status.sound_output.clone())
+        else {
+            return self.quick_unavailable();
+        };
+        if self.quick_busy {
+            return vec![];
+        }
+        self.overlay = Some(Overlay::SoundOutputs);
+        self.focus = Target::SoundChoice(current);
+        self.pressed = None;
+        vec![]
+    }
+
+    /// The sound list's targets, top to bottom.
+    pub fn sound_choices(&self) -> Vec<Target> {
+        let current = self
+            .quick
+            .as_ref()
+            .and_then(|status| status.sound_output.as_deref());
+        crate::quick::menu_outputs(current)
+            .into_iter()
+            .map(Target::SoundChoice)
+            .collect()
+    }
+
+    /// Switches to `output` and returns to the clock menu, which shows the TV's answer.
+    fn choose_sound_output(&mut self, output: String) -> Vec<Effect> {
+        if !matches!(self.overlay, Some(Overlay::SoundOutputs)) || self.quick_busy {
+            return vec![];
+        }
+        self.overlay = Some(Overlay::Settings);
+        self.focus = Target::SoundOutput;
+        self.pressed = None;
+        let current = self
+            .quick
+            .as_ref()
+            .and_then(|status| status.sound_output.as_deref());
+        if current == Some(output.as_str()) || !crate::quick::is_known(&output) {
+            return vec![];
+        }
+        if let Some(status) = &mut self.quick {
+            status.sound_output = Some(output.clone());
+        }
+        self.quick_busy = true;
+        vec![Effect::Quick(crate::quick::Command::SoundOutput(output))]
+    }
+
+    /// A row whose TV state is unknown: read it again rather than guess a change.
+    fn quick_unavailable(&mut self) -> Vec<Effect> {
+        if self.quick_busy {
+            return vec![];
+        }
+        if self.quick.is_some() {
+            self.notify(self.preferences.language.t("quickActionError"));
+        }
+        self.quick_busy = true;
+        vec![Effect::Quick(crate::quick::Command::Read)]
+    }
+
+    pub fn quick_response(
+        &mut self,
+        command: crate::quick::Command,
+        result: Result<crate::quick::Status, String>,
+    ) -> Vec<Effect> {
+        use crate::quick::Command;
+        if command == Command::ScreenOn {
+            return vec![];
+        }
+        self.dirty = true;
+        self.quick_busy = false;
+        match result {
+            Ok(status) => {
+                self.quick = Some(status);
+                vec![]
+            }
+            Err(error) => {
+                eprintln!("Luma quick actions: {error}");
+                if command == Command::ScreenOff {
+                    self.screen_off = false;
+                }
+                if command == Command::Read {
+                    self.quick = Some(crate::quick::Status::default());
+                    return vec![];
+                }
+                self.notify(self.preferences.language.t("quickActionError"));
+                // Show what the TV actually does now instead of the optimistic value.
+                self.quick_busy = true;
+                vec![Effect::Quick(Command::Read)]
+            }
+        }
+    }
+
+    /// The first input after Screen off; the caller lets it act normally.
+    pub fn wake_screen(&mut self) -> Option<Effect> {
+        if !std::mem::take(&mut self.screen_off) {
+            return None;
+        }
+        self.last_activity = Instant::now();
+        Some(Effect::Quick(crate::quick::Command::ScreenOn))
+    }
+
     pub fn tv_input_due(&mut self) -> Option<Effect> {
         if self.page != Page::Settings
             || self.section != SYSTEM_SECTION
@@ -2873,7 +3051,21 @@ impl State {
             Target::SettingsMenu => {
                 self.overlay = Some(Overlay::Settings);
                 self.focus = Target::LumaSettings;
+                if !self.quick_busy {
+                    self.quick_busy = true;
+                    return vec![Effect::Quick(crate::quick::Command::Read)];
+                }
             }
+            Target::ScreenOff => {
+                if matches!(self.overlay, Some(Overlay::Settings)) {
+                    self.back();
+                }
+                self.screen_off = true;
+                return vec![Effect::Quick(crate::quick::Command::ScreenOff)];
+            }
+            Target::SleepTimer => return self.quick_sleep_timer(),
+            Target::SoundOutput => return self.quick_sound_output(),
+            Target::SoundChoice(output) => return self.choose_sound_output(output),
             Target::LumaSettings => {
                 self.open(2);
                 self.section = 0;
@@ -3770,6 +3962,12 @@ impl State {
         }
         if let Some(overlay) = self.overlay.take() {
             self.panel_started = None;
+            if matches!(overlay, Overlay::SoundOutputs) {
+                self.overlay = Some(Overlay::Settings);
+                self.focus = Target::SoundOutput;
+                self.pressed = None;
+                return vec![];
+            }
             if matches!(overlay, Overlay::UpdateConfirmation { .. }) {
                 self.focus = Target::InstallUpdate;
                 self.pressed = None;

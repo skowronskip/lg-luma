@@ -247,6 +247,7 @@ pub enum Request {
         generation: u64,
         command: crate::recents::Command,
     },
+    Quick(crate::quick::Command),
 }
 pub enum Response {
     Inventory(Result<(Inventory, Option<String>), String>),
@@ -267,6 +268,10 @@ pub enum Response {
         generation: u64,
         command: crate::recents::Command,
         result: Result<Option<Vec<crate::recents::Entry>>, String>,
+    },
+    Quick {
+        command: crate::quick::Command,
+        result: Result<crate::quick::Status, String>,
     },
 }
 
@@ -308,6 +313,7 @@ impl Platform {
         thread::spawn(move || {
             let mut desktop_inventory = demo_inventory();
             let mut desktop_tv_input = false;
+            let mut desktop_quick = crate::quick::Desktop::default();
             let mut storage = usb::Storage::default();
             let mut desktop_recents = if webos {
                 vec![]
@@ -453,6 +459,14 @@ impl Platform {
                             }
                             Ok(desktop_tv_input)
                         },
+                    },
+                    Request::Quick(command) => Response::Quick {
+                        result: if webos {
+                            crate::quick::run_on_tv(&command)
+                        } else {
+                            desktop_quick.run(&command)
+                        },
+                        command,
                     },
                 };
                 if responses.send(response).is_err() {
@@ -718,17 +732,24 @@ fn inventory_read_with_payload(uri: &str, field: &str, payload: Value) -> Result
 /// One `luna-send -n 1` as root through Homebrew Channel, for a fixed service the jailed app
 /// cannot call itself: developer installs get only the `public` role, which does not reach
 /// `com.webos.media` for the aerial screen saver. The caller fixes the URI.
-#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 pub fn root_luna_call(uri: &str, payload: &Value) -> Result<Value, String> {
     let payload = payload.to_string().replace('\'', "'\\''");
+    root_exec(&format!(
+        "/usr/bin/luna-send -n 1 -w 6000 {uri} '{payload}'"
+    ))
+    .map_err(|error| format!("{uri}: {error}"))
+}
+
+/// A fixed root shell command through Homebrew Channel whose stdout is one Luna-style JSON reply.
+pub fn root_exec(script: &str) -> Result<Value, String> {
     let command = format!(
-        "if [ \"$(id -u)\" = 0 ]; then /usr/bin/luna-send -n 1 -w 6000 {uri} '{payload}'; else printf '%s\\n' '{{\"returnValue\":false,\"errorText\":\"Homebrew Channel needs root access\"}}'; fi"
+        "if [ \"$(id -u)\" = 0 ]; then {script}; else printf '%s\\n' '{{\"returnValue\":false,\"errorText\":\"Homebrew Channel needs root access\"}}'; fi"
     );
     let envelope = call(
         "luna://org.webosbrew.hbchannel.service/exec",
         json!({"command": command}),
     )?;
-    command_reply(&envelope).map_err(|error| format!("{uri}: {error}"))
+    command_reply(&envelope)
 }
 
 pub fn read_app_icons(source: &app_artwork::Source) -> Result<Vec<Vec<u8>>, String> {

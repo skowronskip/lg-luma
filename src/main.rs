@@ -27,6 +27,7 @@ mod markets;
 mod model;
 mod platform;
 mod preload;
+mod quick;
 mod raster;
 mod recents;
 mod renderer;
@@ -394,6 +395,7 @@ fn effects(
             }
             Effect::Weather(command) => weather.send(command),
             Effect::TvInput(request) => platform.send(Request::TvInput(request)),
+            Effect::Quick(command) => platform.send(Request::Quick(command)),
         }
     }
     true
@@ -1562,6 +1564,19 @@ fn run() -> Result<(), String> {
                         }
                     }
                 }
+                Response::Quick { command, result } => {
+                    let pending = state.quick_response(command, result);
+                    running &= effects(
+                        pending,
+                        &mut state,
+                        &platform,
+                        &preferences_path,
+                        &weather_service,
+                        &wallpaper_service,
+                        &webhook_service,
+                        &updates,
+                    );
+                }
                 Response::TvInput { request, result } => {
                     let pending = state.tv_input_response(request, result);
                     running &= effects(
@@ -1772,6 +1787,21 @@ fn run() -> Result<(), String> {
                         ..
                     }
                 );
+                if !still
+                    && !matches!(event, Event::KeyUp { .. } | Event::MouseButtonUp { .. })
+                    && let Some(wake) = state.wake_screen()
+                {
+                    running &= effects(
+                        vec![wake],
+                        &mut state,
+                        &platform,
+                        &preferences_path,
+                        &weather_service,
+                        &wallpaper_service,
+                        &webhook_service,
+                        &updates,
+                    );
+                }
                 if state.screensaver.is_some() {
                     // The first real input only ends the screen saver; nothing acts on it.
                     let press =
