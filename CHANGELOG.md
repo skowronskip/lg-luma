@@ -1,5 +1,21 @@
 # lg-luma
 
+## 3.15.0
+
+### Minor Changes
+
+- a0d4804: Aerial screen saver captions now show the shot's name and, beneath it, what the shot shows as the video plays, in the interface language, as on Apple TV.
+- 9980ee3: Give LG's app store a curated card: an original white three-stick asterisk on a bright blue gradient.
+- 5de4e8a: Add an optional 2×2 Day widget with Polish name days and holidays (Polish interface), sunrise, sunset and day length for the weather city, and the moon phase, all computed offline.
+- f14482f: Show HDMI inputs as app cards (Settings → Inputs → Show as app card), with Xbox, PlayStation, RetroPie and TOYA artwork and new RetroPie and TOYA input icons. A card appears in the app drawer and can be pinned to Home like any app; it switches to its input on OK and replaces that input's header pill.
+- 1378363: Add curated vector cards for Player, Polsat Box Go, TVP VOD, TVP Sport and Canal+, with exact app-ID matching, card colours, and desktop demo support.
+- 8d05f01: Add quick actions to the clock menu: turn off the screen, a sleep timer (15–120 minutes, kept by a systemd unit on the TV) and a list of sound outputs (TV speakers, HDMI ARC, optical, Bluetooth, headphones) to switch to (experimental).
+- a7d2b64: Add a screen saver (General → Screen saver, off by default): Apple TV aerial videos through the TV's media pipeline (experimental), panning backgrounds, or an OLED-friendly moving clock. The first input only ends it.
+
+### Patch Changes
+
+- a835cce: Show a failed update once instead of on every launch. The saved result of a failed attempt stays on the TV until the next update, so Luma kept showing "The update did not work" after the problem was resolved.
+
 ## 3.14.0
 
 ### Minor Changes
