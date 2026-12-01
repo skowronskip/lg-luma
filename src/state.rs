@@ -88,6 +88,8 @@ pub enum Target {
     SoundOutput,
     /// A webOS sound output in the clock menu's sound list.
     SoundChoice(String),
+    /// A Top Shelf card above the dock: the app's ID and the card's index.
+    ShelfItem(String, usize),
     InstallUpdate,
     ConfirmUpdate,
     CheckUpdates,
@@ -294,6 +296,11 @@ pub enum Effect {
     UpdateDownload(String),
     /// A clock-menu quick action, run on the platform worker.
     Quick(crate::quick::Command),
+    /// Launch an app on a Top Shelf card's content (`params.contentTarget`).
+    LaunchContent {
+        id: String,
+        target: String,
+    },
 }
 
 /// The clock menu, top to bottom: settings, then quick actions.
@@ -375,6 +382,13 @@ pub struct State {
     pub quick_busy: bool,
     /// Screen off was sent; the next input asks the TV to turn the panel on again.
     pub screen_off: bool,
+    /// Top Shelf cards by app ID, as last read from the TV.
+    pub shelves: std::collections::BTreeMap<String, Vec<crate::shelf::Card>>,
+    /// Uploaded thumbnails: card image URL → texture path.
+    pub shelf_thumbnails: std::collections::BTreeMap<String, String>,
+    /// The app whose shelf is shown or fading out, and how far it is faded in.
+    pub shelf_shown: Option<String>,
+    pub shelf_visibility: f32,
 }
 
 /// The running screen saver. The first input only ends it, without acting.
@@ -456,6 +470,10 @@ impl State {
             quick: None,
             quick_busy: false,
             screen_off: false,
+            shelves: std::collections::BTreeMap::new(),
+            shelf_thumbnails: std::collections::BTreeMap::new(),
+            shelf_shown: None,
+            shelf_visibility: 0.,
             background_fade: BACKGROUND_FADE,
             wallpapers: vec![],
             deleting_wallpaper: None,
@@ -562,6 +580,7 @@ impl State {
             .min(0.05);
         self.drawer_updated = now;
         self.animate_input_status(dt);
+        self.animate_shelf(dt);
         if self.drawer_visibility != goal {
             self.drawer_visibility = if self.preferences.reduced_motion {
                 goal
@@ -683,6 +702,7 @@ impl State {
                     || self.recents.cards_animating(self.pointer)))
             || self.previous_background.is_some()
             || self.panel_started.is_some()
+            || self.shelf_visibility != if self.shelf_app().is_some() { 1. } else { 0. }
             || self.screensaver.as_ref().is_some_and(|saver| {
                 !self.preferences.reduced_motion
                     && saver.style(&self.preferences) == crate::model::ScreensaverStyle::Photos
@@ -692,6 +712,84 @@ impl State {
                     .notice
                     .as_ref()
                     .is_some_and(|(_, start)| start.elapsed() < Duration::from_millis(120)))
+    }
+
+    /// The app whose Top Shelf belongs on screen: its dock card or one of its shelf cards is
+    /// focused on a resting Home.
+    pub fn shelf_app(&self) -> Option<&str> {
+        if self.page != Page::Home
+            || self.overlay.is_some()
+            || self.moving.is_some()
+            || self.drawer_visibility != 0.
+            || self.screensaver.is_some()
+        {
+            return None;
+        }
+        let app = match &self.focus {
+            Target::ShelfItem(app, _) => app,
+            Target::App(app) => app,
+            _ => return None,
+        };
+        self.shelves
+            .get(app)
+            .is_some_and(|cards| !cards.is_empty())
+            .then_some(app.as_str())
+    }
+
+    fn animate_shelf(&mut self, dt: f32) {
+        if let Some(app) = self.shelf_app()
+            && self.shelf_shown.as_deref() != Some(app)
+        {
+            // Another app's shelf replaces the old one at once rather than cross-fading.
+            self.shelf_shown = Some(app.to_owned());
+            self.shelf_visibility = self.shelf_visibility.min(0.35);
+            self.dirty = true;
+        }
+        let goal = if self.shelf_app().is_some() { 1. } else { 0. };
+        if self.shelf_visibility != goal {
+            self.shelf_visibility = if self.preferences.reduced_motion {
+                goal
+            } else if goal > self.shelf_visibility {
+                (self.shelf_visibility + dt / 0.25).min(goal)
+            } else {
+                (self.shelf_visibility - dt / 0.2).max(goal)
+            };
+            self.dirty = true;
+        }
+        if self.shelf_visibility == 0. && self.shelf_shown.take().is_some() {
+            self.dirty = true;
+        }
+    }
+
+    /// New cards from the TV. A failed read keeps the previous ones.
+    pub fn set_shelves(
+        &mut self,
+        shelves: Result<std::collections::BTreeMap<String, Vec<crate::shelf::Card>>, String>,
+    ) {
+        let shelves = match shelves {
+            Ok(shelves) => shelves,
+            Err(error) => {
+                eprintln!("Luma shelf: {error}");
+                return;
+            }
+        };
+        self.shelf_thumbnails
+            .retain(|url, _| shelves.values().flatten().any(|card| &card.image == url));
+        self.shelves = shelves;
+        if let Target::ShelfItem(app, index) = &self.focus {
+            let count = self.shelves.get(app).map_or(0, Vec::len);
+            self.focus = if count == 0 {
+                Target::App(app.clone())
+            } else {
+                Target::ShelfItem(app.clone(), (*index).min(count - 1))
+            };
+        }
+        self.dirty = true;
+    }
+
+    pub fn shelf_thumbnail(&mut self, url: String, path: String) {
+        self.shelf_thumbnails.insert(url, path);
+        self.dirty = true;
     }
 
     pub fn note_activity(&mut self, now: Instant) {
@@ -1959,6 +2057,31 @@ impl State {
                 return vec![];
             }
             if self.page == Page::Home
+                && let Target::ShelfItem(app, index) = self.focus.clone()
+            {
+                let count = self.shelves.get(&app).map_or(0, Vec::len);
+                self.pointer = false;
+                self.dirty = true;
+                self.focus = match direction {
+                    Direction::Left => Target::ShelfItem(app, index.saturating_sub(1)),
+                    Direction::Right => {
+                        Target::ShelfItem(app, (index + 1).min(count.saturating_sub(1)))
+                    }
+                    Direction::Down => Target::App(app),
+                    Direction::Up => self.first_input_target(),
+                };
+                return vec![];
+            }
+            if self.page == Page::Home
+                && let Target::App(id) = &self.focus
+                && matches!(direction, Direction::Up)
+                && self.shelf_app() == Some(id.as_str())
+            {
+                // Up from an app with a Top Shelf enters its cards, as on Apple TV.
+                self.focus(Target::ShelfItem(id.clone(), 0), controls);
+                return vec![];
+            }
+            if self.page == Page::Home
                 && let Target::App(id) = &self.focus
             {
                 let apps = self.apps();
@@ -3108,6 +3231,14 @@ impl State {
             Target::SleepTimer => return self.quick_sleep_timer(),
             Target::SoundOutput => return self.quick_sound_output(),
             Target::SoundChoice(output) => return self.choose_sound_output(output),
+            Target::ShelfItem(app, index) if !self.launching => {
+                if let Some(card) = self.shelves.get(&app).and_then(|cards| cards.get(index)) {
+                    return vec![Effect::LaunchContent {
+                        id: app,
+                        target: card.content_target.clone(),
+                    }];
+                }
+            }
             Target::LumaSettings => {
                 self.open(2);
                 self.section = 0;
@@ -4000,6 +4131,12 @@ impl State {
         self.pointer = false;
         self.dirty = true;
         if self.moving.take().is_some() {
+            return vec![];
+        }
+        if self.overlay.is_none()
+            && let Target::ShelfItem(app, _) = &self.focus
+        {
+            self.focus = Target::App(app.clone());
             return vec![];
         }
         if let Some(overlay) = self.overlay.take() {

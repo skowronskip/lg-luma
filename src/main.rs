@@ -34,6 +34,7 @@ mod renderer;
 #[path = "scroll-preview.rs"]
 mod scroll_preview;
 mod sdl_events;
+mod shelf;
 mod state;
 mod storage;
 mod text_rendering;
@@ -347,6 +348,35 @@ fn launch_app(state: &mut State, webos: bool, id: String, send: impl FnOnce(Requ
     }
 }
 
+/// Opens a Top Shelf card in its app; desktop previews only name it.
+fn launch_content(
+    state: &mut State,
+    webos: bool,
+    id: String,
+    target: String,
+    send: impl FnOnce(Request),
+) {
+    if state.launching {
+        return;
+    }
+    if webos {
+        state.launching = true;
+        send(Request::LaunchContent { id, target });
+    } else {
+        let title = state
+            .shelves
+            .get(&id)
+            .and_then(|cards| cards.iter().find(|card| card.content_target == target))
+            .map_or(target.as_str(), |card| card.title.as_str());
+        state.notify(
+            state
+                .preferences
+                .language
+                .format("desktopPreview", &[("app", title)]),
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn effects(
     effects: Vec<Effect>,
@@ -396,6 +426,11 @@ fn effects(
             Effect::Weather(command) => weather.send(command),
             Effect::TvInput(request) => platform.send(Request::TvInput(request)),
             Effect::Quick(command) => platform.send(Request::Quick(command)),
+            Effect::LaunchContent { id, target } => {
+                launch_content(state, platform.webos, id, target, |request| {
+                    platform.send(request)
+                });
+            }
         }
     }
     true
@@ -869,6 +904,15 @@ fn run() -> Result<(), String> {
     )?;
     let platform = Platform::new(webos);
     let webhook_service = webhook::Service::new();
+    let shelf_service = shelf::Service::new(
+        webos,
+        webos
+            .then(|| preferences_path.parent().map(|dir| dir.join("shelf-cache")))
+            .flatten(),
+    );
+    // When the Top Shelf cards were last requested, and whether another app had the screen since.
+    let mut shelf_requested: Option<Instant> = None;
+    let mut shelf_returned = false;
     let update_service = update::Service::new(public_update_checks);
     effects(
         vec![Effect::Refresh],
@@ -1248,6 +1292,27 @@ fn run() -> Result<(), String> {
         state.tick();
         let instant = Instant::now();
         state.aerial_caption_tick(instant);
+        if visible && focused && state.page == state::Page::Home {
+            let age = if shelf_returned {
+                shelf::REFRESH_ON_RETURN
+            } else {
+                shelf::REFRESH
+            };
+            if shelf_requested.is_none_or(|at| instant.duration_since(at) >= age) {
+                shelf_requested = Some(instant);
+                shelf_returned = false;
+                shelf_service.refresh();
+            }
+        }
+        while let Ok(reply) = shelf_service.receiver.try_recv() {
+            match reply {
+                shelf::Reply::Cards(cards) => state.set_shelves(cards),
+                shelf::Reply::Thumbnail { url, path, image } => {
+                    renderer.adopt_image(path.clone(), Some(image));
+                    state.shelf_thumbnail(url, path);
+                }
+            }
+        }
         if state.screensaver_after.is_some() {
             let reason = if !visible {
                 "hidden"
@@ -1953,6 +2018,7 @@ fn run() -> Result<(), String> {
                         visible = true;
                         // Shown and Restored can come from SDL itself; only focus confirms.
                         if matches!(win_event, WindowEvent::FocusGained) {
+                            shelf_returned |= !focused;
                             if home_on_focus(&state, webos, focused) {
                                 // Some firmware only restores the SDL surface on Home,
                                 // without delivering a lifecycle relaunch or Home key.

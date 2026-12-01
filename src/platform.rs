@@ -248,6 +248,11 @@ pub enum Request {
         command: crate::recents::Command,
     },
     Quick(crate::quick::Command),
+    /// Launch an app on a Top Shelf card (`params.contentTarget`).
+    LaunchContent {
+        id: String,
+        target: String,
+    },
 }
 pub enum Response {
     Inventory(Result<(Inventory, Option<String>), String>),
@@ -445,6 +450,20 @@ impl Platform {
                             }
                         } else {
                             Ok(())
+                        };
+                        Response::Launched { id, result }
+                    }
+                    Request::LaunchContent { id, target } => {
+                        let result = if !webos {
+                            Ok(())
+                        } else if !valid_app_id(&id) || crate::shelf::image_host(&id).is_none() {
+                            Err("Invalid Top Shelf application".into())
+                        } else {
+                            call(
+                                "luna://com.webos.applicationManager/launch",
+                                json!({"id": id, "params": {"contentTarget": target}}),
+                            )
+                            .map(|_| ())
                         };
                         Response::Launched { id, result }
                     }

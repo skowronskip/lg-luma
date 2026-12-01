@@ -30,6 +30,8 @@ mod input_icon_tests;
 mod quick_actions_tests;
 #[path = "screensaver-tests.rs"]
 mod screensaver_tests;
+#[path = "top-shelf-tests.rs"]
+mod top_shelf_tests;
 
 #[path = "glass-home-tests.rs"]
 mod glass_home_tests;

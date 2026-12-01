@@ -554,6 +554,33 @@ Launcher settings (Luma logo) and Device settings (settings icon), then, after a
 described in [Clock menu quick actions](#clock-menu-quick-actions). Device settings opens LG's native settings UI.
 App and Device settings launches are silent on TV; desktop previews show a notice instead of calling TV services.
 
+### Top Shelf
+
+Like Apple TV's Top Shelf, focusing a dock app that publishes content cards fades the Home
+widgets out and shows the app's cards in a row above the dock: 16:9 thumbnails with titles. Up
+from the app enters the row, Left/Right walk it (it scrolls to keep the focused card on screen),
+Down or Back returns to the app and Up reaches the header. OK launches the app through
+`com.webos.applicationManager/launch` with `params.contentTarget` set to the card's `contentId`,
+as LG's Home does; YouTube then opens that video. Overlays, the drawer, moving and the screen
+saver hide the row.
+
+The cards are the ones apps publish for LG's Home rows, read with
+`com.webos.applicationManager/getAllContents` as root through Homebrew Channel (`src/shelf.rs`).
+Only YouTube (`youtube.leanback.v4`) is shown for now (`shelf::APPS`): it publishes about 16
+recommended videos from the signed-in account, not a watch history. Prime Video and sweet.tv also
+publish cards; Netflix, Player, Canal+, Polsat Box Go and TVP VOD published none on the
+development TV (webOS 6.4). Cards need a title and a `contentId` without control characters; at
+most 20 per app are kept.
+
+The `top-shelf` worker reads the cards when Home is shown, again every 15 minutes while it stays
+visible and after another app had the screen for a minute or more. Thumbnails download only from
+the app's fixed host (`i.ytimg.com`) over HTTPS, without redirects or proxies, up to 1 MiB each.
+The worker centre-crops them to 16:9 (YouTube's 4:3 thumbnails carry letterbox bars), limits them
+to 640 pixels wide and saves the source in `shelf-cache/` next to the preferences, removing
+thumbnails no current card uses. The SDL thread only uploads the decoded pixels under the cached
+file's path, so an evicted texture reloads from disk. A card without a thumbnail shows a glass
+placeholder. Desktop previews show sample cards without thumbnails and never use the network.
+
 ### Clock menu quick actions
 
 Opening the clock menu reads the TV once (`quick::Command::Read`) on the platform worker; the

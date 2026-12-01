@@ -1431,7 +1431,15 @@ fn brand_mark(out: &mut Scene, assets: &Assets, app: &App, rect: Rect, language:
 }
 
 fn home(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) {
+    let widgets = out.draw.len();
+    let widget_controls = out.controls.len();
     home_widgets(out, state, assets, now);
+    if state.shelf_visibility > 0. {
+        // The Top Shelf takes the widgets' place while its app is focused, as on Apple TV.
+        out.fade(widgets, 1. - state.shelf_visibility, 1.);
+        out.controls.truncate(widget_controls);
+        top_shelf(out, state, assets);
+    }
     let peek = state.preferences.app_drawer_style == crate::model::AppDrawerStyle::Tvos;
     if peek || state.drawer_visibility > 0. {
         let controls = out.controls.len();
@@ -1444,6 +1452,77 @@ fn home(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) {
         out.controls.truncate(controls);
     }
     favorites_dock(out, state, assets);
+}
+
+const SHELF_CARD_WIDTH: f32 = 416.;
+const SHELF_CARD_HEIGHT: f32 = 234.;
+const SHELF_PITCH: f32 = SHELF_CARD_WIDTH + 28.;
+
+/// The shown app's cards in a row above the dock: 16:9 thumbnails with titles beneath. The row
+/// scrolls so the focused card stays on screen and runs off the screen edges.
+fn top_shelf(out: &mut Scene, state: &State, assets: &Assets) {
+    let Some(app) = state.shelf_shown.as_deref() else {
+        return;
+    };
+    let Some(cards) = state.shelves.get(app) else {
+        return;
+    };
+    let start = out.draw.len();
+    let focused = match &state.focus {
+        Target::ShelfItem(owner, index) if owner == app => Some(*index),
+        _ => None,
+    };
+    let title_y = state.dock_y() - 24. - 44. - 32.;
+    let card_y = title_y - 14. - SHELF_CARD_HEIGHT;
+    let scroll = focused.map_or(0., |index| {
+        (84. + index as f32 * SHELF_PITCH + SHELF_CARD_WIDTH - 1836.).max(0.)
+    });
+    out.draw.push(Draw::Clip(None));
+    for (index, card) in cards.iter().enumerate() {
+        let x = 84. + index as f32 * SHELF_PITCH - scroll;
+        if x > 1920. || x + SHELF_CARD_WIDTH < 0. {
+            continue;
+        }
+        let selected = focused == Some(index);
+        let mut rect = Rect::new(x, card_y, SHELF_CARD_WIDTH, SHELF_CARD_HEIGHT);
+        if selected {
+            // A focused card lifts a little towards the viewer.
+            rect = rect.inset(-SHELF_CARD_WIDTH * 0.03);
+        }
+        out.shadow(rect, 18., 28., 10., if selected { 0.4 } else { 0.22 });
+        match state.shelf_thumbnails.get(&card.image) {
+            Some(path) => out.image(path.clone(), rect, 18., false),
+            None => out.glass(rect, 18.),
+        }
+        if selected {
+            out.border(rect.inset(-5.), 23., 3., WHITE);
+        }
+        let (title, style) = assets.fit_line(
+            &card.title,
+            text(22., if selected { 600 } else { 500 }, -0.01),
+            SHELF_CARD_WIDTH,
+            18.,
+        );
+        out.text(
+            title,
+            Rect::new(
+                x,
+                title_y + if selected { 8. } else { 0. },
+                SHELF_CARD_WIDTH,
+                30.,
+            ),
+            style,
+            if selected { WHITE } else { c(0xffffff, 0.72) },
+            false,
+        );
+        out.control(
+            Target::ShelfItem(app.to_owned(), index),
+            Rect::new(x, card_y, SHELF_CARD_WIDTH, SHELF_CARD_HEIGHT + 44.),
+            false,
+        );
+    }
+    out.draw.push(Draw::Clip(Some(state.content_viewport())));
+    out.fade(start, state.shelf_visibility, 1.);
 }
 
 fn home_grid_cell_rect(position: WidgetPosition) -> Rect {
