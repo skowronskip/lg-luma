@@ -9,9 +9,11 @@
 - Noto Sans KR: copyright 2014–2021 Adobe, SIL OFL 1.1 (same license text as Noto Sans SC,
   `assets/fonts/noto-ofl.txt`). Pinned the same way. Google Fonts ships Hangul only in this family,
   not in Noto Sans SC; generated Hangul-only regular/medium subsets are renamed Luma KR.
-- Aerial screen saver list: `assets/screensaver/aerials.tsv`, the 1080p H.264 entries and
-  localized place names of [OrangeJedi/Aerial](https://github.com/OrangeJedi/Aerial) at commit
-  `d9e379d`, MIT, bundled at `assets/licenses/aerial.txt`. The videos are streamed from Apple
+- Aerial screen saver list: `assets/screensaver/aerials.tsv` (the 1080p H.264 entries and
+  localized place names) and `assets/screensaver/aerial-captions.tsv` (localized shot names and
+  timed points of interest) from [OrangeJedi/Aerial](https://github.com/OrangeJedi/Aerial) at
+  commit `d9e379d`, MIT, bundled at `assets/licenses/aerial.txt`. `node tools/aerial-catalog.mjs`
+  regenerates both files from that commit; normal builds do not contact GitHub. The videos are streamed from Apple
   and belong to Apple; they are not bundled.
 - Lucide interface icons: exported standalone SVG sources in `assets/ui-icons/`, ISC license
   bundled at `assets/licenses/lucide.txt`. `sunrise.svg` and `sunset.svg` are Lucide icons

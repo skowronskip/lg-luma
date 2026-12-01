@@ -4183,28 +4183,41 @@ fn saver_photo_rect(index: usize, seconds: f32, reduced_motion: bool) -> Rect {
 }
 
 /// The clock and, for aerials, the place: bottom left over a soft shade, as on Apple TV.
-fn saver_labels(out: &mut Scene, assets: &Assets, clock: &str, place: &str) {
+/// The clock bottom left, the shot's name beneath it and, smaller, what the shot shows now.
+fn saver_labels(out: &mut Scene, assets: &Assets, clock: &str, title: &str, detail: &str) {
     out.draw.push(Draw::RoundedGradient(
         Rect::new(0., 700., 1920., 380.),
         0.,
         c(0x000000, 0.),
         c(0x000000, 0.45),
     ));
+    // A detail line lifts the block so both lines keep the bottom margin.
+    let top = if detail.is_empty() { 880. } else { 844. };
     let clock_style = text(72., 500, -0.03);
     out.text(
         clock.to_owned(),
-        Rect::new(96., 880., 900., 88.),
+        Rect::new(96., top, 900., 88.),
         clock_style,
         WHITE,
         false,
     );
-    if !place.is_empty() {
-        let (place, style) = assets.fit_line(place, text(28., 550, -0.01), 1200., 18.);
+    if !title.is_empty() {
+        let (title, style) = assets.fit_line(title, text(28., 550, -0.01), 1200., 18.);
         out.text(
-            place,
-            Rect::new(96., 968., 1200., 40.),
+            title,
+            Rect::new(96., top + 88., 1200., 40.),
             style,
             c(0xffffff, 0.85),
+            false,
+        );
+    }
+    if !detail.is_empty() {
+        let (detail, style) = assets.fit_line(detail, text(22., 450, 0.), 1200., 16.);
+        out.text(
+            detail,
+            Rect::new(96., top + 132., 1200., 32.),
+            style,
+            c(0xffffff, 0.68),
             false,
         );
     }
@@ -4223,11 +4236,21 @@ fn screensaver_scene(
     match saver.style(&state.preferences) {
         ScreensaverStyle::Aerial => {
             // The TV's video plane shows through Luma's transparent surface.
-            let place = saver
+            let caption = saver
                 .aerial
-                .map(|index| crate::aerial::place(index, language))
-                .unwrap_or("");
-            saver_labels(&mut out, assets, &clock, place);
+                .and_then(|index| crate::aerial::caption(index, language));
+            let (title, detail) = match (saver.aerial, caption) {
+                (_, Some(caption)) => (
+                    caption.name,
+                    saver
+                        .playing
+                        .and_then(|started| caption.point(started.elapsed()))
+                        .map_or("", |(_, detail)| detail),
+                ),
+                (Some(index), None) => (crate::aerial::place(index, language), ""),
+                (None, None) => ("", ""),
+            };
+            saver_labels(&mut out, assets, &clock, title, detail);
         }
         ScreensaverStyle::Photos => {
             let photos = screensaver_photos(state);
@@ -4258,7 +4281,7 @@ fn screensaver_scene(
                     false,
                 );
             }
-            saver_labels(&mut out, assets, &clock, "");
+            saver_labels(&mut out, assets, &clock, "", "");
         }
         ScreensaverStyle::Clock => {
             out.shape(Rect::new(0., 0., 1920., 1080.), 0., c(0x000000, 1.));

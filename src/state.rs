@@ -381,8 +381,12 @@ pub struct State {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Screensaver {
     pub started: Instant,
-    /// The aerial video the TV is playing, by index into `crate::aerial::AERIALS`.
+    /// The aerial video the TV is playing, by index into `crate::aerial::aerials()`.
     pub aerial: Option<usize>,
+    /// When that video started playing; its caption's points of interest follow this.
+    pub playing: Option<Instant>,
+    /// The point of interest last drawn, so a change redraws the caption.
+    pub point: Option<usize>,
     /// Photos replace aerial videos where the TV's media pipeline is unavailable or fails.
     pub fallback: bool,
 }
@@ -728,10 +732,48 @@ impl State {
         }
     }
 
+    /// An aerial video started playing: its caption starts at its first point of interest.
+    /// Only the TV build plays videos.
+    #[cfg_attr(
+        not(all(feature = "webos", target_os = "linux", target_arch = "arm")),
+        allow(dead_code)
+    )]
+    pub fn aerial_playing(&mut self, index: usize, now: Instant) {
+        if let Some(saver) = &mut self.screensaver {
+            saver.aerial = Some(index);
+            saver.playing = Some(now);
+            saver.point = None;
+            self.dirty = true;
+        }
+        self.aerial_caption_tick(now);
+    }
+
+    /// Redraws when the playing aerial reaches its next point of interest.
+    pub fn aerial_caption_tick(&mut self, now: Instant) {
+        let language = self.preferences.language;
+        let Some(saver) = &mut self.screensaver else {
+            return;
+        };
+        let point = saver
+            .aerial
+            .zip(saver.playing)
+            .and_then(|(index, started)| {
+                crate::aerial::caption(index, language)?
+                    .point(now.saturating_duration_since(started))
+            })
+            .map(|(point, _)| point);
+        if point != saver.point {
+            saver.point = point;
+            self.dirty = true;
+        }
+    }
+
     pub fn start_screensaver(&mut self, now: Instant) {
         self.screensaver = Some(Screensaver {
             started: now,
             aerial: None,
+            playing: None,
+            point: None,
             fallback: false,
         });
         self.pressed = None;

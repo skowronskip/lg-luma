@@ -15,7 +15,7 @@ Polish name days — panpepson/imieniny, Copyright (c) 2024 Piotr Trochymiak, MI
 https://github.com/panpepson/imieniny
 Full license notice: licenses/imieniny.txt.
 
-Aerial video list — OrangeJedi/Aerial (AerialWindows), MIT. The aerial videos are Apple's, streamed from Apple for personal use and not included.
+Aerial video list, shot names and points of interest — OrangeJedi/Aerial (AerialWindows), MIT. The aerial videos are Apple's, streamed from Apple for personal use and not included.
 https://github.com/OrangeJedi/Aerial
 Full license notice: licenses/aerial.txt.
 
