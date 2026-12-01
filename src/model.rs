@@ -351,6 +351,34 @@ impl RecentAppsBehavior {
     }
 }
 
+/// What the screen saver shows after the chosen idle time on Home.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ScreensaverStyle {
+    /// Apple TV aerial videos through the TV's media pipeline; photos elsewhere.
+    #[default]
+    Aerial,
+    /// The backgrounds, slowly panning and crossfading.
+    Photos,
+    /// A clock on black, moving between corners to protect OLED panels.
+    Clock,
+}
+
+impl ScreensaverStyle {
+    pub const ALL: [Self; 3] = [Self::Aerial, Self::Photos, Self::Clock];
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Aerial => "screensaverAerial",
+            Self::Photos => "screensaverPhotos",
+            Self::Clock => "screensaverClock",
+        }
+    }
+}
+
+/// Idle minutes before the screen saver starts; 0 turns it off.
+pub const SCREENSAVER_MINUTES: [u16; 6] = [0, 1, 5, 10, 15, 30];
+
 pub const HOME_GRID_ROWS: usize = 4;
 pub const HOME_GRID_CELLS: usize = HOME_GRID_COLUMNS * HOME_GRID_ROWS;
 
@@ -553,6 +581,9 @@ pub struct Preferences {
     pub hour_24: bool,
     pub reduced_motion: bool,
     pub ui_sounds: bool,
+    /// Idle minutes on Home before the screen saver; 0 is off.
+    pub screensaver_minutes: u16,
+    pub screensaver_style: ScreensaverStyle,
     pub show_seconds: bool,
     pub show_greeting: bool,
     pub greeting_name: String,
@@ -617,6 +648,8 @@ impl Default for Preferences {
             hour_24: false,
             reduced_motion: false,
             ui_sounds: false,
+            screensaver_minutes: 0,
+            screensaver_style: ScreensaverStyle::default(),
             show_seconds: false,
             show_greeting: true,
             greeting_name: String::new(),
@@ -1174,6 +1207,9 @@ impl Preferences {
         self.input_icons.retain(|id, icon| {
             valid_app_id(id) && INPUT_ICONS.iter().any(|(known, _)| *known == icon)
         });
+        if !SCREENSAVER_MINUTES.contains(&self.screensaver_minutes) {
+            self.screensaver_minutes = 0;
+        }
         self.input_modes.retain(|id, _| valid_app_id(id));
         let mut seen = std::collections::BTreeSet::new();
         self.input_cards.retain(|id| {

@@ -10,7 +10,7 @@
   "appDescription": "A remote-first native webOS launcher.",
   "resolution": "1920x1080",
   "appCategory": ["home"],
-  "requiredACG": ["application.launcher", "application.query", "lunabus.query"],
+  "requiredACG": ["application.launcher", "application.query", "lunabus.query", "media"],
   "supportGIP": true,
   "handlesRelaunch": true,
   "nativeLifeCycleInterfaceVersion": 2,

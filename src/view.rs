@@ -519,6 +519,9 @@ pub fn recents_replaces_page(state: &State) -> bool {
 }
 
 pub fn scene(state: &State, assets: &Assets, now: OffsetDateTime) -> Scene {
+    if let Some(saver) = &state.screensaver {
+        return screensaver_scene(state, assets, now, saver);
+    }
     let mut out = Scene::new();
     if let Some((previous, start)) = &state.previous_background {
         out.image(
@@ -3140,6 +3143,8 @@ fn settings_sidebar(out: &mut Scene, state: &State, assets: &Assets) {
                 Some(Subpage::AppDrawerStyle) => language.t("style"),
                 Some(Subpage::AppDrawer) => language.t("appDrawer"),
                 Some(Subpage::RecentApps) => language.t("recentApps"),
+                Some(Subpage::ScreensaverTime) => language.t("screensaver"),
+                Some(Subpage::ScreensaverStyle) => language.t("screensaverStyle"),
                 Some(Subpage::TextRendering) => language.t("textRendering"),
                 Some(Subpage::Attributions) => language.t("attributions"),
                 _ => "",
@@ -3313,7 +3318,32 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets) {
             }
             return;
         }
+        let minute_labels: Vec<String> = crate::model::SCREENSAVER_MINUTES
+            .iter()
+            .map(|minutes| screensaver_minutes_label(language, *minutes))
+            .collect();
         let options: Vec<(&str, Option<&str>, bool)> = match subpage {
+            Subpage::ScreensaverTime => crate::model::SCREENSAVER_MINUTES
+                .iter()
+                .zip(&minute_labels)
+                .map(|(minutes, label)| {
+                    (
+                        label.as_str(),
+                        None,
+                        *minutes == state.preferences.screensaver_minutes,
+                    )
+                })
+                .collect(),
+            Subpage::ScreensaverStyle => crate::model::ScreensaverStyle::ALL
+                .into_iter()
+                .map(|style| {
+                    (
+                        language.t(style.label_key()),
+                        None,
+                        style == state.preferences.screensaver_style,
+                    )
+                })
+                .collect(),
             Subpage::DateFormat => crate::model::DateFormat::ALL
                 .iter()
                 .map(|format| {
@@ -3502,6 +3532,8 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets) {
             out.draw.push(Draw::Clip(None));
         }
         0 => {
+            let screensaver_time =
+                screensaver_minutes_label(language, state.preferences.screensaver_minutes);
             for (position, (index, key, icon, value, chevron)) in [
                 (1, "clock", "clock", None, true),
                 (4, "language", "language", Some(language.name()), true),
@@ -3534,6 +3566,20 @@ fn settings_content(out: &mut Scene, state: &State, assets: &Assets) {
                         language.t("stateOff")
                     }),
                     false,
+                ),
+                (
+                    crate::state::SCREENSAVER_TIME_SETTING,
+                    "screensaver",
+                    "tv",
+                    Some(screensaver_time.as_str()),
+                    true,
+                ),
+                (
+                    crate::state::SCREENSAVER_STYLE_SETTING,
+                    "screensaverStyle",
+                    "sparkles",
+                    Some(language.t(state.preferences.screensaver_style.label_key())),
+                    true,
                 ),
             ]
             .into_iter()
@@ -3981,6 +4027,157 @@ fn widget_position_settings(out: &mut Scene, state: &State, assets: &Assets, wid
             false,
         );
         x += key_width + 10. + width + 40.;
+    }
+}
+
+/// Uploaded backgrounds and the bundled one, starting with the current background.
+fn screensaver_photos(state: &State) -> Vec<String> {
+    let mut ids = vec![state.preferences.background.clone()];
+    for id in state.wallpapers.iter().map(|item| item.id.clone()).chain(
+        crate::model::BACKGROUNDS
+            .iter()
+            .map(|(id, _)| (*id).to_owned()),
+    ) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+const SAVER_SLIDE: f32 = 24.;
+const SAVER_FADE: f32 = 2.;
+
+/// A slow zoom that drifts left or right on alternate photos (still with reduced motion).
+fn saver_photo_rect(index: usize, seconds: f32, reduced_motion: bool) -> Rect {
+    if reduced_motion {
+        return Rect::new(0., 0., 1920., 1080.);
+    }
+    let progress = (seconds / (SAVER_SLIDE + SAVER_FADE)).clamp(0., 1.);
+    let scale = 1. + 0.1 * progress;
+    let (width, height) = (1920. * scale, 1080. * scale);
+    let drift = if index.is_multiple_of(2) {
+        progress
+    } else {
+        1. - progress
+    };
+    Rect::new(
+        -(width - 1920.) * drift,
+        -(height - 1080.) / 2.,
+        width,
+        height,
+    )
+}
+
+/// The clock and, for aerials, the place: bottom left over a soft shade, as on Apple TV.
+fn saver_labels(out: &mut Scene, assets: &Assets, clock: &str, place: &str) {
+    out.draw.push(Draw::RoundedGradient(
+        Rect::new(0., 700., 1920., 380.),
+        0.,
+        c(0x000000, 0.),
+        c(0x000000, 0.45),
+    ));
+    let clock_style = text(72., 500, -0.03);
+    out.text(
+        clock.to_owned(),
+        Rect::new(96., 880., 900., 88.),
+        clock_style,
+        WHITE,
+        false,
+    );
+    if !place.is_empty() {
+        let (place, style) = assets.fit_line(place, text(28., 550, -0.01), 1200., 18.);
+        out.text(
+            place,
+            Rect::new(96., 968., 1200., 40.),
+            style,
+            c(0xffffff, 0.85),
+            false,
+        );
+    }
+}
+
+fn screensaver_scene(
+    state: &State,
+    assets: &Assets,
+    now: OffsetDateTime,
+    saver: &crate::state::Screensaver,
+) -> Scene {
+    use crate::model::ScreensaverStyle;
+    let mut out = Scene::new();
+    let language = state.preferences.language;
+    let clock = language.clock(now, state.preferences.hour_24, false);
+    match saver.style(&state.preferences) {
+        ScreensaverStyle::Aerial => {
+            // The TV's video plane shows through Luma's transparent surface.
+            let place = saver
+                .aerial
+                .map(|index| crate::aerial::place(index, language))
+                .unwrap_or("");
+            saver_labels(&mut out, assets, &clock, place);
+        }
+        ScreensaverStyle::Photos => {
+            let photos = screensaver_photos(state);
+            let elapsed = saver.started.elapsed().as_secs_f32();
+            let step = (elapsed / SAVER_SLIDE) as usize;
+            let seconds = elapsed % SAVER_SLIDE;
+            let reduced = state.preferences.reduced_motion;
+            let path = |index: usize| assets.background(state, &photos[index % photos.len()]);
+            if step > 0 && seconds < SAVER_FADE && photos.len() > 1 {
+                out.image(
+                    path(step - 1),
+                    saver_photo_rect(step - 1, seconds + SAVER_SLIDE, reduced),
+                    0.,
+                    false,
+                );
+                out.draw.push(Draw::TintedImage(
+                    path(step),
+                    saver_photo_rect(step, seconds, reduced),
+                    0.,
+                    false,
+                    [1., 1., 1., seconds / SAVER_FADE],
+                ));
+            } else {
+                out.image(
+                    path(step),
+                    saver_photo_rect(step, seconds, reduced),
+                    0.,
+                    false,
+                );
+            }
+            saver_labels(&mut out, assets, &clock, "");
+        }
+        ScreensaverStyle::Clock => {
+            out.shape(Rect::new(0., 0., 1920., 1080.), 0., c(0x000000, 1.));
+            // A different corner each minute keeps OLED panels from holding one image.
+            let corner = usize::from(now.minute() % 4);
+            let (x, y) = [(120., 120.), (1180., 120.), (1180., 820.), (120., 820.)][corner];
+            out.text(
+                clock,
+                Rect::new(x, y, 620., 120.),
+                text(96., 400, -0.03),
+                c(0xffffff, 0.8),
+                false,
+            );
+            let date = state.preferences.date_format.format(language, now);
+            let (date, style) = assets.fit_line(&date, text(22., 500, 0.08), 620., 14.);
+            out.text(
+                date,
+                Rect::new(x, y + 116., 620., 32.),
+                style,
+                c(0xffffff, 0.55),
+                false,
+            );
+        }
+    }
+    out
+}
+
+fn screensaver_minutes_label(language: crate::i18n::Language, minutes: u16) -> String {
+    if minutes == 0 {
+        language.t("stateOff").to_owned()
+    } else {
+        language.format("minutesShort", &[("minutes", &minutes.to_string())])
     }
 }
 

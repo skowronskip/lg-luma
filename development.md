@@ -114,7 +114,8 @@ opened automatically. Input is ignored while Luma is unfocused or hidden; discon
 cancels pending holds. USB/Bluetooth availability depends on the TV firmware and SDL
 backend; verify both on hardware before claiming support for a specific TV.
 
-General orders Clock, Language, UI sounds, App drawer, Recent apps and Reduced motion.
+General orders Clock, Language, UI sounds, App drawer, Recent apps, Reduced motion, Screen saver
+and Screen saver style.
 App drawer uses distinct layout and text-field icons for Style and App names. System's
 Attributions action uses a copyright icon without a trailing chevron.
 
@@ -150,6 +151,41 @@ off. Everything is computed or bundled offline in `src/day.rs`; it makes no netw
   and night are named instead of times.
 - The moon phase is the mean phase from a reference new moon (it can differ from exact
   ephemerides by up to a day), shown as one of eight original phase icons with its lit percentage.
+
+### Screen saver
+
+**General → Screen saver** chooses Off (default), 1, 5, 10, 15 or 30 idle minutes
+(`screensaver_minutes`); **Screen saver style** chooses Aerial videos (default), Backgrounds or
+Clock (`screensaver_style`). It starts only on a resting, visible and focused Home: no overlay,
+drawer, keyboard or loading screen. Remote, pointer movement and controller input count as
+activity; stationary pointer notifications do not. The first input only ends the screen saver,
+and the release of the key or button that ended it is swallowed, so nothing launches. Hiding or
+losing focus also ends it. `LUMA_SCREENSAVER_AFTER=<seconds>` overrides the idle time for
+diagnostics, even while the setting is off.
+
+- **Backgrounds** cycle the current, uploaded and bundled backgrounds every 24 seconds with a
+  2-second crossfade and a slow zoom that drifts left or right (still with Reduced motion).
+- **Clock** shows the time and date on black and moves to another corner every minute.
+- **Aerial videos** stream Apple TV aerials (1080p H.264 from `sylvan.apple.com`) on webOS only.
+  The list and localized place names are bundled in `assets/screensaver/aerials.tsv` from
+  OrangeJedi/Aerial (MIT); the videos belong to Apple and are for personal use. A video plays
+  through `com.webos.media` (`load`, `subscribe`, `play`, `unload`) on an SDL-webOS exported
+  video window, while the renderer clears to transparent so the video plane shows beneath the
+  clock and place name. Night, twilight or day videos follow the hour; a finished video is
+  followed by another. Without a player (desktop), or when loading fails or takes over 25
+  seconds, Backgrounds are shown instead. `Luma aerial:` log lines report each media step.
+  Developer installs give the jailed app only the `public` role (its `media` ACG request is
+  ignored there), and its own `load` fails with `-1 Message status unknown.` while the same call
+  works as root. `load`, `play` and `unload` therefore run as root through Homebrew Channel's
+  `exec` (`platform::root_luna_call`), falling back to Luma's own connection. Playback events
+  come from Luma's own `subscribe` where allowed; otherwise the next aerial follows after four
+  minutes, and never later than ten. `play` waits for `loadCompleted` (or 8 seconds), and the
+  exported window is placed in window coordinates (1920×1080), again once `videoInfo` gives the
+  frame size. A pipeline left loaded by a killed run keeps the TV's video decoder, and then a new
+  video decodes to a black screen; so the player unloads Luma's stale pipelines from
+  `getActivePipelines` before the first video and unloads its own when Luma quits. A video that
+  fails to load is followed by up to two others before Backgrounds take over. Verified on the
+  development TV: aerials play under the transparent surface with the clock and place name.
 
 ### Market price widgets
 

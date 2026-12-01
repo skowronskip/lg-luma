@@ -395,7 +395,16 @@ fn general_groups_drawer_settings_in_a_submenu() {
         .collect();
     assert_eq!(
         settings.iter().map(|(index, _)| *index).collect::<Vec<_>>(),
-        [1, 4, 11, 13, 12, 2]
+        [
+            1,
+            4,
+            11,
+            13,
+            12,
+            2,
+            crate::state::SCREENSAVER_TIME_SETTING,
+            crate::state::SCREENSAVER_STYLE_SETTING
+        ]
     );
     assert!((settings[3].1 - settings[2].1 - 84.).abs() < 0.001);
     state.focus = Target::Setting(13);

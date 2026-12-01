@@ -715,6 +715,22 @@ fn inventory_read_with_payload(uri: &str, field: &str, payload: Value) -> Result
     })
 }
 
+/// One `luna-send -n 1` as root through Homebrew Channel, for a fixed service the jailed app
+/// cannot call itself: developer installs get only the `public` role, which does not reach
+/// `com.webos.media` for the aerial screen saver. The caller fixes the URI.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn root_luna_call(uri: &str, payload: &Value) -> Result<Value, String> {
+    let payload = payload.to_string().replace('\'', "'\\''");
+    let command = format!(
+        "if [ \"$(id -u)\" = 0 ]; then /usr/bin/luna-send -n 1 -w 6000 {uri} '{payload}'; else printf '%s\\n' '{{\"returnValue\":false,\"errorText\":\"Homebrew Channel needs root access\"}}'; fi"
+    );
+    let envelope = call(
+        "luna://org.webosbrew.hbchannel.service/exec",
+        json!({"command": command}),
+    )?;
+    command_reply(&envelope).map_err(|error| format!("{uri}: {error}"))
+}
+
 pub fn read_app_icons(source: &app_artwork::Source) -> Result<Vec<Vec<u8>>, String> {
     if !cfg!(feature = "webos") {
         return Err("Installed artwork is only read on TV builds".into());
