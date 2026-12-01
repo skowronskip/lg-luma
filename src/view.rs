@@ -1378,6 +1378,10 @@ fn home_widgets(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDate
             market_widget(out, state, assets, widget, cell);
             continue;
         }
+        if widget == HomeWidget::Day {
+            day_widget(out, state, assets, cell, now);
+            continue;
+        }
         if widget.kind() == HomeWidget::Weather {
             let config = state.preferences.weather_settings(widget);
             if config.small
@@ -1482,6 +1486,170 @@ fn home_widgets(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDate
     }
     out.fade(start, 1. - state.drawer_progress(), 1.);
 }
+
+/// The weather location used for sunrise and sunset: the main Weather widget's
+/// city, otherwise the first additional Weather widget with one.
+fn day_location(state: &State) -> Option<&crate::weather::Location> {
+    state.preferences.weather_location.as_ref().or_else(|| {
+        state
+            .preferences
+            .extra_weather
+            .iter()
+            .find_map(|config| config.location.as_ref())
+    })
+}
+
+/// Name days and Polish holidays (Polish interface only), then sunrise, sunset
+/// and day length from the weather city, then the moon phase. All offline.
+fn day_widget(out: &mut Scene, state: &State, assets: &Assets, cell: Rect, now: OffsetDateTime) {
+    let language = state.preferences.language;
+    let date = now.date();
+    let mut y = cell.y;
+    if language == crate::i18n::Language::Pl {
+        let (label, style) = assets.fit_line(
+            &language.t("nameDays").to_uppercase(),
+            text(18.4, 600, 0.12),
+            cell.w,
+            14.,
+        );
+        out.text(
+            label,
+            Rect::new(cell.x, y, cell.w, 24.),
+            style,
+            c(0xf5f5f5, 0.72),
+            false,
+        );
+        if let Some(names) = crate::day::name_days(date) {
+            let (names, style) = assets.fit_line(names, text(40., 600, -0.03), cell.w, 24.);
+            out.text(
+                names,
+                Rect::new(cell.x, y + 30., cell.w, 50.),
+                style,
+                WHITE,
+                false,
+            );
+        }
+        y += 92.;
+        let observances = crate::day::observances(date);
+        if let Some(first) = observances.first() {
+            let label = observances
+                .iter()
+                .map(|observance| observance.name)
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let color = if first.public {
+                c(0xffd479, 1.)
+            } else {
+                c(0xf5f5f5, 0.85)
+            };
+            let (label, style) = assets.fit_line(&label, text(24., 600, -0.01), cell.w, 16.);
+            out.text(
+                label,
+                Rect::new(cell.x, y, cell.w, 32.),
+                style,
+                color,
+                false,
+            );
+            y += 52.;
+        } else {
+            y += 8.;
+        }
+    }
+    let row = text(26., 550, -0.01);
+    let detail = text(22., 500, 0.);
+    let dim = c(0xf5f5f5, 0.7);
+    match day_location(state) {
+        None => {
+            let (label, style) =
+                assets.fit_line(language.t("daySunHint"), text(20., 500, 0.), cell.w, 14.);
+            out.text(
+                label,
+                Rect::new(cell.x, y + 4., cell.w, 28.),
+                style,
+                dim,
+                false,
+            );
+        }
+        Some(place) => {
+            let sun = crate::day::sun(date, place.latitude, place.longitude, now.offset());
+            let mut x = cell.x;
+            match sun {
+                crate::day::Sun::Times { rise, set } => {
+                    for (icon, time) in [("sunrise", rise), ("sunset", set)] {
+                        out.icon(assets, icon, Rect::new(x, y + 2., 28., 28.), WHITE);
+                        x += 36.;
+                        let label = language.clock(time, state.preferences.hour_24, false);
+                        let width = assets.width(&label, row).ceil() + 2.;
+                        out.text(label, Rect::new(x, y, width, 34.), row, WHITE, false);
+                        x += width + 24.;
+                    }
+                }
+                polar => {
+                    let key = if polar == crate::day::Sun::PolarDay {
+                        "polarDay"
+                    } else {
+                        "polarNight"
+                    };
+                    out.icon(assets, "sunrise", Rect::new(x, y + 2., 28., 28.), WHITE);
+                    x += 36.;
+                    let label = language.t(key);
+                    let width = assets.width(label, row).ceil() + 2.;
+                    out.text(label, Rect::new(x, y, width, 34.), row, WHITE, false);
+                    x += width + 24.;
+                }
+            }
+            let length = sun.day_length();
+            let label = language.format(
+                "dayLength",
+                &[
+                    ("hours", &length.whole_hours().to_string()),
+                    ("minutes", &(length.whole_minutes() % 60).to_string()),
+                ],
+            );
+            let space = (cell.x + cell.w - x).max(0.);
+            let (label, style) = assets.fit_line(&label, detail, space, 14.);
+            out.text(label, Rect::new(x, y + 3., space, 30.), style, dim, false);
+        }
+    }
+    y += 52.;
+    let moon = crate::day::moon(now);
+    let phase = crate::day::MOON_PHASES[moon.phase];
+    out.icon(
+        assets,
+        &format!("moon-{phase}"),
+        Rect::new(cell.x, y + 2., 28., 28.),
+        WHITE,
+    );
+    let name = language.t(MOON_PHASE_KEYS[moon.phase]);
+    let width = assets.width(name, row).ceil() + 2.;
+    out.text(
+        name,
+        Rect::new(cell.x + 36., y, width, 34.),
+        row,
+        WHITE,
+        false,
+    );
+    let percent = format!("{}%", (moon.illumination * 100.).round() as u32);
+    let x = cell.x + 36. + width + 16.;
+    out.text(
+        percent,
+        Rect::new(x, y + 3., (cell.x + cell.w - x).max(0.), 30.),
+        detail,
+        dim,
+        false,
+    );
+}
+
+const MOON_PHASE_KEYS: [&str; 8] = [
+    "moonNew",
+    "moonWaxingCrescent",
+    "moonFirstQuarter",
+    "moonWaxingGibbous",
+    "moonFull",
+    "moonWaningGibbous",
+    "moonLastQuarter",
+    "moonWaningCrescent",
+];
 
 fn market_widget(out: &mut Scene, state: &State, assets: &Assets, kind: HomeWidget, cell: Rect) {
     let language = state.preferences.language;
@@ -4448,10 +4616,11 @@ fn widget_menu(out: &mut Scene, state: &State, assets: &Assets, cell: usize, cat
             actions.push((Target::AddWidget(widget), widget.key(), "grid"));
         }
     } else if let Some(widget) = widget {
-        actions.extend([
-            (Target::ConfigureWidget(widget), "configure", "settings"),
-            (Target::MoveWidget(widget), "move", "left"),
-        ]);
+        // The Day widget has nothing to configure; it follows the weather city.
+        if widget != HomeWidget::Day {
+            actions.push((Target::ConfigureWidget(widget), "configure", "settings"));
+        }
+        actions.push((Target::MoveWidget(widget), "move", "left"));
         if widget.kind() == HomeWidget::Weather {
             actions.push((Target::WeatherSize, "widgetSize", "grid"));
         }
@@ -5659,7 +5828,7 @@ mod tests {
                     rect.w,
                     match widget {
                         HomeWidget::Greeting => 1160.,
-                        HomeWidget::Weather => 568.,
+                        HomeWidget::Weather | HomeWidget::Day => 568.,
                         _ => 272.,
                     }
                 );

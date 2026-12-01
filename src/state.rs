@@ -3036,6 +3036,7 @@ impl State {
                     return vec![Effect::Save];
                 }
             }
+            Target::ConfigureWidget(HomeWidget::Day) => {}
             Target::ConfigureWidget(widget) => {
                 if self.page != Page::Settings {
                     self.open(2);

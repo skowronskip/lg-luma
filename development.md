@@ -134,6 +134,23 @@ in both styles, with wider row spacing and scroll padding for the name. Long nam
 to the card width. Favorites, Home previews and app-management cards stay unlabeled; labels do not
 change card sizes or hit regions. The preference is stored as `show_drawer_app_names`.
 
+### Day widget
+
+`HomeWidget::Day` is a single, optional 2×2 widget, off by default and persisted as
+`day_widget` (`enabled`, `position`; default anchor column 2, row 1). It is added from the
+Add catalog, moved and removed like other widgets, and has no Configure action. Reset turns it
+off. Everything is computed or bundled offline in `src/day.rs`; it makes no network requests.
+
+- Polish name days (`assets/day/name-days-pl.tsv`, from panpepson/imieniny, MIT) and Polish
+  observances are shown only with the Polish interface language. Statutory days off use a warm
+  accent; popular observances are white. Movable feasts follow Gregorian Easter.
+- Sunrise, sunset and day length come from the sunrise equation (−0.833° refraction) for the
+  main Weather widget's city, otherwise the first additional Weather city, in the current local
+  offset and the clock's 12/24-hour format. Without a city the widget asks for one; polar day
+  and night are named instead of times.
+- The moon phase is the mean phase from a reference new moon (it can differ from exact
+  ephemerides by up to a day), shown as one of eight original phase icons with its lit percentage.
+
 ### Market price widgets
 
 `crypto` and `stocks` preferences hold `enabled`, `symbol`, `currency`, and `position`.
