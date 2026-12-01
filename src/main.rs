@@ -7,6 +7,7 @@ mod app_subscription;
 mod branding;
 mod companion;
 mod damage;
+mod day;
 mod diagnostics;
 mod egl_damage;
 mod feedback;

@@ -11,6 +11,10 @@ https://github.com/breezy-weather/breezy-weather
 Source revision: 6602dfac0e30a2825ff9e90e2c10a4e518802459
 License texts and source mapping: assets/weather/README.md, COPYING, COPYING.LESSER and LICENSE_ADDITIONAL.
 
+Polish name days — panpepson/imieniny, Copyright (c) 2024 Piotr Trochymiak, MIT.
+https://github.com/panpepson/imieniny
+Full license notice: licenses/imieniny.txt.
+
 Lucide icons — Lucide contributors; Feather-derived icons by Cole Bemis.
 ISC and MIT. Includes the outline weather icons and many interface controls.
 https://lucide.dev
