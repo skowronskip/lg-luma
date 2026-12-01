@@ -488,6 +488,18 @@ fn saver_seed() -> u64 {
         .map_or(0, |elapsed| elapsed.as_nanos() as u64)
 }
 
+/// A short name for screen saver diagnostics.
+fn input_kind(event: &Event) -> &'static str {
+    match event {
+        Event::KeyDown { .. } | Event::KeyUp { .. } => "a key",
+        Event::MouseMotion { .. } => "pointer movement",
+        Event::MouseButtonDown { .. } | Event::MouseButtonUp { .. } => "a pointer button",
+        Event::MouseWheel { .. } => "the wheel",
+        Event::TextEditing { .. } | Event::TextInput { .. } => "text input",
+        _ => "other input",
+    }
+}
+
 fn input_refresh_active(state: &State, webos: bool, focused: bool, visible: bool) -> bool {
     webos
         && focused
@@ -1200,9 +1212,15 @@ fn run() -> Result<(), String> {
     // The aerial video window and its media worker exist only while aerials play.
     #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
     let mut aerial_player: Option<aerial::player::Player> = None;
+    // Videos that failed in a row; after three, backgrounds replace aerials.
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    let mut aerial_failures = 0u8;
     // The key or button that ended the screen saver; its release is swallowed too.
     let mut saver_release: Option<Event> = None;
     let mut saver_transparent = false;
+    // With LUMA_SCREENSAVER_AFTER, log why the screen saver waits and what keeps it away.
+    let mut saver_reason = "";
+    let mut saver_activity_logged: Option<Instant> = None;
     state.screensaver_after = std::env::var("LUMA_SCREENSAVER_AFTER")
         .ok()
         .and_then(|seconds| seconds.parse::<u64>().ok())
@@ -1224,11 +1242,29 @@ fn run() -> Result<(), String> {
         }
         state.tick();
         let instant = Instant::now();
+        if state.screensaver_after.is_some() {
+            let reason = if !visible {
+                "hidden"
+            } else if !focused {
+                "unfocused"
+            } else {
+                state.screensaver_wait(instant).unwrap_or("due")
+            };
+            if reason != saver_reason {
+                saver_reason = reason;
+                eprintln!("Luma screensaver: {reason}");
+            }
+        }
         if visible && focused && state.screensaver_due(instant) {
+            eprintln!(
+                "Luma screensaver: started ({:?})",
+                state.preferences.screensaver_style
+            );
             state.start_screensaver(instant);
             #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
             if webos && state.preferences.screensaver_style == model::ScreensaverStyle::Aerial {
-                match aerial::player::Player::new() {
+                let (width, height) = window.size();
+                match aerial::player::Player::new(width as i32, height as i32) {
                     Ok(player) => {
                         let index = aerial::pick(now.hour(), None, saver_seed());
                         player.play(index, aerial::aerials()[index].url);
@@ -1252,6 +1288,7 @@ fn run() -> Result<(), String> {
                     };
                     match event {
                         aerial::player::Event::Playing(index) => {
+                            aerial_failures = 0;
                             saver.aerial = Some(index);
                             state.dirty = true;
                         }
@@ -1259,11 +1296,20 @@ fn run() -> Result<(), String> {
                             let next = aerial::pick(now.hour(), Some(index), saver_seed());
                             player.play(next, aerial::aerials()[next].url);
                         }
+                        aerial::player::Event::Size(width, height) => player.fit(width, height),
                         aerial::player::Event::Failed(error) => {
                             eprintln!("Luma aerial: {error}");
-                            saver.aerial = None;
-                            saver.fallback = true;
-                            state.dirty = true;
+                            aerial_failures += 1;
+                            if aerial_failures < 3 {
+                                let next = aerial::pick(now.hour(), saver.aerial, saver_seed());
+                                eprintln!("Luma aerial: trying another video");
+                                player.play(next, aerial::aerials()[next].url);
+                            } else {
+                                aerial_failures = 0;
+                                saver.aerial = None;
+                                saver.fallback = true;
+                                state.dirty = true;
+                            }
                         }
                     }
                 }
@@ -1732,6 +1778,7 @@ fn run() -> Result<(), String> {
                         matches!(event, Event::KeyDown { .. } | Event::MouseButtonDown { .. });
                     if !still && !matches!(event, Event::KeyUp { .. } | Event::MouseButtonUp { .. })
                     {
+                        eprintln!("Luma screensaver: ended by {}", input_kind(&event));
                         state.stop_screensaver(Instant::now());
                         pointer_motion.reset();
                         saver_release = press.then(|| event.clone());
@@ -1758,7 +1805,16 @@ fn run() -> Result<(), String> {
                     }
                 }
                 if !still {
-                    state.note_activity(Instant::now());
+                    let now = Instant::now();
+                    if state.screensaver_after.is_some()
+                        && saver_activity_logged.is_none_or(|logged| {
+                            now.duration_since(logged) >= Duration::from_secs(3)
+                        })
+                    {
+                        saver_activity_logged = Some(now);
+                        eprintln!("Luma screensaver: activity from {}", input_kind(&event));
+                    }
+                    state.note_activity(now);
                 }
             }
             // As Home, these go to /tmp/luma-home.log and show whether a relaunch reached the

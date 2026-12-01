@@ -19,7 +19,8 @@ test('installed native launcher supports Home Chooser without an API install dep
   assert.equal(app.nativeLifeCycleInterfaceVersion, 2);
   assert.equal(app.noSplashOnLaunch, true);
   assert.ok(!app.requiredPermissions?.includes('org.webosbrew.homechooser.applications'));
-  for (const permission of ['application.query', 'application.launcher']) {
+  // `media` lets the aerial screen saver drive com.webos.media from the jailed app.
+  for (const permission of ['application.query', 'application.launcher', 'media']) {
     assert.ok(app.requiredACG.includes(permission));
   }
 });

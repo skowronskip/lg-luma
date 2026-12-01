@@ -648,18 +648,34 @@ impl State {
 
     /// Idle long enough on a resting Home: no overlay, drawer, keyboard or loading screen.
     pub fn screensaver_due(&self, now: Instant) -> bool {
+        self.screensaver_wait(now).is_none()
+    }
+
+    /// Why the screen saver is not starting yet, or `None` once it should start.
+    pub fn screensaver_wait(&self, now: Instant) -> Option<&'static str> {
         let minutes = self.preferences.screensaver_minutes;
         let delay = self
             .screensaver_after
             .unwrap_or(Duration::from_secs(u64::from(minutes) * 60));
-        (minutes > 0 || self.screensaver_after.is_some())
-            && self.screensaver.is_none()
-            && self.page == Page::Home
-            && self.overlay.is_none()
-            && !self.loading
-            && !self.text_input_active()
-            && self.drawer_visibility == 0.
-            && now.saturating_duration_since(self.last_activity) >= delay
+        if minutes == 0 && self.screensaver_after.is_none() {
+            Some("off")
+        } else if self.screensaver.is_some() {
+            Some("running")
+        } else if self.page != Page::Home {
+            Some("not on Home")
+        } else if self.overlay.is_some() {
+            Some("an overlay is open")
+        } else if self.loading {
+            Some("loading")
+        } else if self.text_input_active() {
+            Some("the keyboard is open")
+        } else if self.drawer_visibility != 0. {
+            Some("the drawer is open")
+        } else if now.saturating_duration_since(self.last_activity) < delay {
+            Some("idle")
+        } else {
+            None
+        }
     }
 
     pub fn start_screensaver(&mut self, now: Instant) {
@@ -3521,8 +3537,8 @@ impl State {
                             crate::model::RecentAppsBehavior::ALL[index.min(2)];
                     }
                     Some(Subpage::ScreensaverTime) => {
-                        self.preferences.screensaver_minutes =
-                            crate::model::SCREENSAVER_MINUTES[index.min(4)];
+                        self.preferences.screensaver_minutes = crate::model::SCREENSAVER_MINUTES
+                            [index.min(crate::model::SCREENSAVER_MINUTES.len() - 1)];
                     }
                     Some(Subpage::ScreensaverStyle) => {
                         self.preferences.screensaver_style =

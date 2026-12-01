@@ -377,7 +377,7 @@ impl ScreensaverStyle {
 }
 
 /// Idle minutes before the screen saver starts; 0 turns it off.
-pub const SCREENSAVER_MINUTES: [u16; 5] = [0, 5, 10, 15, 30];
+pub const SCREENSAVER_MINUTES: [u16; 6] = [0, 1, 5, 10, 15, 30];
 
 pub const HOME_GRID_ROWS: usize = 4;
 pub const HOME_GRID_CELLS: usize = HOME_GRID_COLUMNS * HOME_GRID_ROWS;

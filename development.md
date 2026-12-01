@@ -154,7 +154,7 @@ off. Everything is computed or bundled offline in `src/day.rs`; it makes no netw
 
 ### Screen saver
 
-**General → Screen saver** chooses Off (default), 5, 10, 15 or 30 idle minutes
+**General → Screen saver** chooses Off (default), 1, 5, 10, 15 or 30 idle minutes
 (`screensaver_minutes`); **Screen saver style** chooses Aerial videos (default), Backgrounds or
 Clock (`screensaver_style`). It starts only on a resting, visible and focused Home: no overlay,
 drawer, keyboard or loading screen. Remote, pointer movement and controller input count as
@@ -174,8 +174,18 @@ diagnostics, even while the setting is off.
   clock and place name. Night, twilight or day videos follow the hour; a finished video is
   followed by another. Without a player (desktop), or when loading fails or takes over 25
   seconds, Backgrounds are shown instead. `Luma aerial:` log lines report each media step.
-  Video playback, the transparent surface and the media service's permissions are unverified
-  on hardware and need manual TV testing.
+  Developer installs give the jailed app only the `public` role (its `media` ACG request is
+  ignored there), and its own `load` fails with `-1 Message status unknown.` while the same call
+  works as root. `load`, `play` and `unload` therefore run as root through Homebrew Channel's
+  `exec` (`platform::root_luna_call`), falling back to Luma's own connection. Playback events
+  come from Luma's own `subscribe` where allowed; otherwise the next aerial follows after four
+  minutes, and never later than ten. `play` waits for `loadCompleted` (or 8 seconds), and the
+  exported window is placed in window coordinates (1920×1080), again once `videoInfo` gives the
+  frame size. A pipeline left loaded by a killed run keeps the TV's video decoder, and then a new
+  video decodes to a black screen; so the player unloads Luma's stale pipelines from
+  `getActivePipelines` before the first video and unloads its own when Luma quits. A video that
+  fails to load is followed by up to two others before Backgrounds take over. Verified on the
+  development TV: aerials play under the transparent surface with the clock and place name.
 
 ### Market price widgets
 
