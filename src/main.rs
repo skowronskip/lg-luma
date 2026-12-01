@@ -1244,6 +1244,7 @@ fn run() -> Result<(), String> {
         }
         state.tick();
         let instant = Instant::now();
+        state.aerial_caption_tick(instant);
         if state.screensaver_after.is_some() {
             let reason = if !visible {
                 "hidden"
@@ -1291,8 +1292,7 @@ fn run() -> Result<(), String> {
                     match event {
                         aerial::player::Event::Playing(index) => {
                             aerial_failures = 0;
-                            saver.aerial = Some(index);
-                            state.dirty = true;
+                            state.aerial_playing(index, Instant::now());
                         }
                         aerial::player::Event::Ended(index) => {
                             let next = aerial::pick(now.hour(), Some(index), saver_seed());

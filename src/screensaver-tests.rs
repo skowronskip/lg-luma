@@ -121,16 +121,33 @@ fn each_style_draws_only_the_screen_saver() {
     );
     assert!(scene(&state).controls.is_empty());
 
-    // A playing aerial leaves the surface transparent and names the place.
-    let china = (0..crate::aerial::aerials().len())
-        .find(|index| crate::aerial::place(*index, crate::i18n::Language::En) == "China")
+    // A playing aerial leaves the surface transparent and names the shot, then what it shows.
+    let iceland = (0..crate::aerial::aerials().len())
+        .find(|index| {
+            crate::aerial::caption(*index, crate::i18n::Language::Pl)
+                .is_some_and(|caption| caption.name == "Ośnieżone szczyty na Islandii")
+        })
         .unwrap();
-    state.screensaver = Some(Screensaver {
-        aerial: Some(china),
-        ..saver.clone()
-    });
+    let played = Instant::now() - Duration::from_secs(160);
+    state.screensaver = Some(saver.clone());
+    state.dirty = false;
+    state.aerial_playing(iceland, played);
+    assert!(state.dirty);
+    assert_eq!(state.screensaver.as_ref().unwrap().point, Some(0));
     assert!(image_paths(&state).is_empty());
-    assert!(has_text(&state, "Chiny"));
+    assert!(has_text(&state, "Ośnieżone szczyty na Islandii"));
+    // 160 s in, the second point of interest is on screen; the tick notices the change.
+    assert!(has_text(
+        &state,
+        "Zbliżając się do lodowca Mýrdalsjökull na Islandii"
+    ));
+    state.dirty = false;
+    state.aerial_caption_tick(Instant::now());
+    assert!(state.dirty);
+    assert_eq!(state.screensaver.as_ref().unwrap().point, Some(1));
+    state.dirty = false;
+    state.aerial_caption_tick(Instant::now());
+    assert!(!state.dirty);
 
     // A failed video falls back to photos.
     state.screensaver = Some(Screensaver {
