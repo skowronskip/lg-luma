@@ -26,6 +26,8 @@ mod day_widget_tests;
 mod input_card_tests;
 #[path = "input-icon-tests.rs"]
 mod input_icon_tests;
+#[path = "quick-actions-tests.rs"]
+mod quick_actions_tests;
 #[path = "screensaver-tests.rs"]
 mod screensaver_tests;
 

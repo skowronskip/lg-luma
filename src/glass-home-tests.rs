@@ -937,7 +937,7 @@ fn control_center_uses_separate_floating_actions_and_preserves_navigation() {
     state.focus = Target::SettingsMenu;
     state.activate();
     let rendered = scene(&state);
-    assert_eq!(rendered.controls.len(), 2);
+    assert_eq!(rendered.controls.len(), crate::state::SETTINGS_MENU.len());
     for control in &rendered.controls {
         assert_eq!(control.rect.x + control.rect.w, 1836.);
         assert!(rendered.draw.iter().any(|draw| matches!(draw,
@@ -1006,7 +1006,7 @@ fn corners_and_weather_setup_are_remote_accessible() {
     assert_eq!(state.focus, Target::SettingsMenu);
     state.activate();
     assert!(matches!(state.overlay, Some(Overlay::Settings)));
-    assert_eq!(controls(&state).len(), 2);
+    assert_eq!(controls(&state).len(), crate::state::SETTINGS_MENU.len());
     state.direction(Direction::Down, &controls(&state));
     assert_eq!(state.focus, Target::TvSettings);
     assert_eq!(
@@ -1238,6 +1238,9 @@ fn clock_is_time_only_and_corner_actions_use_luma_and_settings_icons() {
     for (target, icon) in [
         (Target::LumaSettings, "luma-mark.lvec"),
         (Target::TvSettings, "settings.lvec"),
+        (Target::ScreenOff, "screen-off.lvec"),
+        (Target::SleepTimer, "timer.lvec"),
+        (Target::SoundOutput, "volume.lvec"),
     ] {
         let action = menu
             .controls

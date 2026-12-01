@@ -543,9 +543,37 @@ have 14px right padding; the 18px status slot expands/collapses over 160ms with 
 Labels keep their fitted size throughout, and reduced motion switches immediately.
 Input meshes trim transparent source bounds; per-mark optical widths give wide wordmarks more
 room without stretching their aspect ratio. Header pills preserve a 10px icon-to-label gap.
-The time-only clock opens two compact 72px-high, right-aligned, floating Control Center-style controls for
-Launcher settings (Luma logo) and Device settings (settings icon). Device settings opens LG's native settings UI.
+The time-only clock opens compact 72px-high, right-aligned, floating Control Center-style controls for
+Launcher settings (Luma logo) and Device settings (settings icon), then, after a small gap, the quick actions
+described in [Clock menu quick actions](#clock-menu-quick-actions). Device settings opens LG's native settings UI.
 App and Device settings launches are silent on TV; desktop previews show a notice instead of calling TV services.
+
+### Clock menu quick actions
+
+Opening the clock menu reads the TV once (`quick::Command::Read`) on the platform worker; the
+rows show `…` until it answers and `—` when it could not be read. Every call runs as root through
+Homebrew Channel's `exec` (`platform::root_exec`/`root_luna_call`), because a developer install's
+`public` role does not reach these services.
+
+- **Turn off screen** closes the menu and calls `com.webos.service.tvpower/power/turnOffScreen`
+  (`{"standbyMode":"active"}`; `com.webos.service.tv.power/turnOffScreen` on older firmware).
+  The TV keeps playing sound. The next remote, pointer or controller input calls `turnOnScreen`
+  and acts normally; the screen saver does not start while the screen is off.
+- **Sleep timer** steps Off → 15 → 30 → 60 → 90 → 120 minutes → Off and shows the minutes left.
+  It is a transient systemd unit, `luma-sleep-timer.service` (`systemd-run … sleep N; luna-send
+  …/power/turnOffTV`), so it keeps counting in other apps and after Luma closes; the deadline
+  and step are kept in `/tmp/luma-sleep-timer`. Choosing another step stops the unit first.
+- **Sound** shows the current output and opens a list (`Overlay::SoundOutputs`) of TV speakers,
+  HDMI ARC, optical, Bluetooth, headphones and TV + external (`quick::MENU_OUTPUTS`), with a
+  check beside the current one; an output the TV reports that the list lacks is appended. Choosing
+  one calls `com.webos.service.apiadapter/audio/changeSoundOutput`, returns to the clock menu
+  and reads `getSoundOutput` back. webOS offers no list of connected outputs, so the list is
+  fixed and the TV refuses an output that is not connected. Back returns to the Sound row.
+
+A refused action shows a notice and reads the TV again, so the rows show what the TV actually
+does. Desktop previews keep these actions in memory and never call a TV. Verified on the
+development TV: screen off and on, the sleep timer and switching outputs from the list. The
+services' names and replies may differ on other webOS versions.
 
 ### Liquid Glass renderer
 

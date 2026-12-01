@@ -15,7 +15,8 @@
   and belong to Apple; they are not bundled.
 - Lucide interface icons: exported standalone SVG sources in `assets/ui-icons/`, ISC license
   bundled at `assets/licenses/lucide.txt`. `sunrise.svg` and `sunset.svg` are Lucide icons
-  restyled to the shared 1.65 stroke. The eight `moon-*.svg` phase icons are original Luma
+  restyled to the shared 1.65 stroke. `screen-off.svg` (Lucide `monitor-off`) and `timer.svg`
+  (Lucide `timer`) are Lucide icons with the same stroke. The eight `moon-*.svg` phase icons are original Luma
   artwork, MIT.
 - Polish name days: `assets/day/name-days-pl.tsv`, converted from
   [panpepson/imieniny](https://github.com/panpepson/imieniny) at commit `ceb262e`, MIT license by

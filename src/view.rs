@@ -608,7 +608,10 @@ pub fn scene(state: &State, assets: &Assets, now: OffsetDateTime) -> Scene {
     out.draw.push(Draw::EdgeFade(None));
     out.draw.push(Draw::Clip(None));
     header(&mut out, state, assets, now);
-    if matches!(state.overlay, Some(Overlay::Inputs | Overlay::Settings)) {
+    if matches!(
+        state.overlay,
+        Some(Overlay::Inputs | Overlay::Settings | Overlay::SoundOutputs)
+    ) {
         corner_menu(&mut out, state, assets);
     }
     if let Some(
@@ -665,7 +668,8 @@ pub fn scene(state: &State, assets: &Assets, now: OffsetDateTime) -> Scene {
             Overlay::SystemKeyboard
             | Overlay::Recents { .. }
             | Overlay::Inputs
-            | Overlay::Settings => {}
+            | Overlay::Settings
+            | Overlay::SoundOutputs => {}
         }
         if !matches!(
             overlay,
@@ -807,25 +811,115 @@ fn header(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) 
     out.control(target, rect, false);
 }
 
+/// Space between the settings rows and the quick actions in the clock menu.
+const SETTINGS_MENU_GAP: f32 = 14.;
+
+/// Clock menu rows: target, label, icon and the quick action's current value.
+type MenuRow = (Target, String, Option<&'static str>, Option<String>);
+
+fn output_label(state: &State, output: &str) -> String {
+    match crate::quick::output_name(output) {
+        crate::quick::OutputName::Key(key) => state.preferences.language.t(key).to_owned(),
+        crate::quick::OutputName::Fixed(name) => name.to_owned(),
+    }
+}
+
+/// The sound list: every output, with a check beside the one the TV reports.
+fn sound_menu_rows(state: &State) -> Vec<MenuRow> {
+    let current = state
+        .quick
+        .as_ref()
+        .and_then(|status| status.sound_output.as_deref());
+    state
+        .sound_choices()
+        .into_iter()
+        .map(|target| {
+            let Target::SoundChoice(output) = &target else {
+                unreachable!("sound_choices returns sound targets")
+            };
+            let label = output_label(state, output);
+            let icon = (current == Some(output.as_str())).then_some("check");
+            (target, label, icon, None)
+        })
+        .collect()
+}
+
+fn settings_menu_rows(state: &State) -> Vec<MenuRow> {
+    let language = state.preferences.language;
+    let quick = state.quick.as_ref();
+    let pending = || {
+        if state.quick_busy || quick.is_none() {
+            "…".to_owned()
+        } else {
+            "—".to_owned()
+        }
+    };
+    let sleep = quick
+        .and_then(|status| status.sleep)
+        .map_or_else(pending, |timer| {
+            if timer.step == 0 {
+                language.t("stateOff").to_owned()
+            } else {
+                language.format("minutesShort", &[("minutes", &timer.remaining.to_string())])
+            }
+        });
+    let sound = quick
+        .and_then(|status| status.sound_output.as_deref())
+        .map_or_else(pending, |output| output_label(state, output));
+    vec![
+        (
+            Target::LumaSettings,
+            language.t("launcherSettings").to_owned(),
+            Some("luma-mark"),
+            None,
+        ),
+        (
+            Target::TvSettings,
+            language.t("deviceSettings").to_owned(),
+            Some("settings"),
+            None,
+        ),
+        (
+            Target::ScreenOff,
+            language.t("screenOff").to_owned(),
+            Some("screen-off"),
+            None,
+        ),
+        (
+            Target::SleepTimer,
+            language.t("sleepTimer").to_owned(),
+            Some("timer"),
+            Some(sleep),
+        ),
+        (
+            Target::SoundOutput,
+            language.t("soundOutput").to_owned(),
+            Some("volume"),
+            Some(sound),
+        ),
+    ]
+}
+
 fn corner_menu(out: &mut Scene, state: &State, assets: &Assets) {
     let language = state.preferences.language;
-    if matches!(state.overlay, Some(Overlay::Settings)) {
+    if matches!(
+        state.overlay,
+        Some(Overlay::Settings | Overlay::SoundOutputs)
+    ) {
         // Independent floating controls, not nested glass inside a glass panel.
-        let panel = Rect::new(1496., 132., 340., 156.);
+        let sound = matches!(state.overlay, Some(Overlay::SoundOutputs));
+        let (rows, gap) = if sound {
+            (sound_menu_rows(state), 0.)
+        } else {
+            (settings_menu_rows(state), SETTINGS_MENU_GAP)
+        };
+        let height = rows.len() as f32 * 84. - 12. + gap;
+        let panel = Rect::new(1416., 132., 420., height);
         out.controls.clear();
         out.modal = Some(panel);
-        for (index, (target, label, icon)) in [
-            (
-                Target::LumaSettings,
-                language.t("launcherSettings"),
-                "luma-mark",
-            ),
-            (Target::TvSettings, language.t("deviceSettings"), "settings"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let rect = Rect::new(panel.x, panel.y + index as f32 * 84., panel.w, 72.);
+        for (index, (target, label, icon, value)) in rows.into_iter().enumerate() {
+            let gap = if index >= 2 { gap } else { 0. };
+            let rect = Rect::new(panel.x, panel.y + index as f32 * 84. + gap, panel.w, 72.);
             out.shadow(rect, 28., 24., 8., 0.24);
             let focused = state.focus == target;
             out.draw.push(Draw::Glass(
@@ -834,16 +928,35 @@ fn corner_menu(out: &mut Scene, state: &State, assets: &Assets) {
                 c(if focused { 0xe5ebf0 } else { 0x202020 }, 0.96),
             ));
             let foreground = if focused { c(0x242424, 1.) } else { WHITE };
-            out.icon(
-                assets,
-                icon,
-                Rect::new(rect.x + 20., rect.y + 22., 28., 28.),
-                foreground,
-            );
-            let (label, style) = assets.fit_line(label, text(22., 550, -0.02), rect.w - 88., 18.);
+            if let Some(icon) = icon {
+                out.icon(
+                    assets,
+                    icon,
+                    Rect::new(rect.x + 20., rect.y + 22., 28., 28.),
+                    foreground,
+                );
+            }
+            let mut label_width = rect.w - 88.;
+            if let Some(value) = value {
+                let (value, style) = assets.fit_line(&value, text(20., 500, -0.01), 150., 16.);
+                let width = assets.width(&value, style).min(150.);
+                out.text(
+                    value,
+                    Rect::new(rect.x + rect.w - 24. - width, rect.y + 23., width, 30.),
+                    style,
+                    if focused {
+                        c(0x242424, 0.72)
+                    } else {
+                        c(0xffffff, 0.64)
+                    },
+                    false,
+                );
+                label_width -= width + 16.;
+            }
+            let (label, style) = assets.fit_line(&label, text(22., 550, -0.02), label_width, 18.);
             out.text(
                 label,
-                Rect::new(rect.x + 68., rect.y + 22., rect.w - 88., 32.),
+                Rect::new(rect.x + 68., rect.y + 22., label_width, 32.),
                 style,
                 foreground,
                 false,

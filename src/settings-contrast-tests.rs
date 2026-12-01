@@ -81,7 +81,7 @@ fn focused_corner_settings_and_wallpaper_actions_keep_dark_labels() {
         let mut state = ready();
         state.preferences.language = language;
         state.overlay = Some(crate::state::Overlay::Settings);
-        for target in [Target::LumaSettings, Target::TvSettings] {
+        for target in crate::state::SETTINGS_MENU {
             state.focus = target;
             assert_readable_focus(&state);
         }

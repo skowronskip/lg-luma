@@ -32,6 +32,7 @@ https://github.com/user-attachments/assets/cae57643-f6b4-47b5-ad7d-0483b32eeb2d
 
 - Customizable app drawer with optional names beneath selected non-favorite apps (General → App drawer → App names, off by default), input icons and recent app switching.
 - HDMI inputs as app cards (Settings → Inputs → input → Show as app card), with Xbox, PlayStation, RetroPie and TOYA artwork; OK switches to the input.
+- Quick actions in the clock menu: turn off the screen, a sleep timer (15–120 minutes) and choosing the sound output (TV speakers, HDMI ARC, optical, Bluetooth, headphones) (experimental).
 - A screen saver after 1–30 idle minutes: Apple TV aerial videos (experimental, webOS only), panning backgrounds or an OLED-friendly clock.
 - Left/right navigation wraps between the first and last app in favorites and the app drawer.
 - Movable greeting, weather, stock and crypto widgets, plus a Day widget with Polish name days and holidays, sunrise, sunset and the moon phase.
